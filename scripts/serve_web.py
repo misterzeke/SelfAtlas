@@ -21,13 +21,17 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
 import traceback
 import urllib.parse
 import webbrowser
+import zipfile
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -49,6 +53,20 @@ MIME = {
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DIARY_FILE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.md$")
+
+MAX_IMPORT_BYTES = 20 * 1024 * 1024
+MAX_TEXT_CHARS = 60000
+IMPORT_EXTS = {".pdf", ".md", ".markdown", ".txt", ".docx"}
+RAW_MIME = {
+    ".pdf": "application/pdf",
+    ".md": "text/plain; charset=utf-8",
+    ".markdown": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
 
 
 # ── 文件工具 ────────────────────────────────────────────────────────────────
@@ -100,6 +118,150 @@ def resolve_doc(root: Path, rel: str) -> Path | None:
     if not p.is_file():
         return None
     return p
+
+
+# ── 导入文件（PDF / Markdown / TXT / DOCX）──────────────────────────────────
+
+
+def sanitize_name(name: str) -> str:
+    base = Path(str(name or "")).name.strip()
+    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", base).strip(". ")
+    if not base:
+        base = "file"
+    if len(base) > 80:
+        stem, suf = os.path.splitext(base)
+        base = stem[: max(1, 80 - len(suf))] + suf
+    return base
+
+
+def decode_text_bytes(data: bytes) -> str:
+    for enc in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
+def extract_docx_text(path: Path) -> str:
+    try:
+        with zipfile.ZipFile(path) as zf:
+            xml = zf.read("word/document.xml")
+        root = ET.fromstring(xml)
+    except Exception:
+        return ""
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    paras = []
+    for p in root.iter(ns + "p"):
+        line = "".join(t.text or "" for t in p.iter(ns + "t")).strip()
+        if line:
+            paras.append(line)
+    return "\n".join(paras)
+
+
+def extract_pdf_text(path: Path) -> str:
+    # 1）装了 pypdf / PyPDF2 就用
+    for mod in ("pypdf", "PyPDF2"):
+        try:
+            m = __import__(mod)
+            reader = m.PdfReader(str(path))
+            text = "\n".join((pg.extract_text() or "") for pg in reader.pages)
+            if text.strip():
+                return text
+        except Exception:
+            pass
+    # 2）pdftotext 命令（poppler / xpdf）
+    cand = shutil.which("pdftotext")
+    if not cand:
+        for c in (Path.home() / ".local/git/ucrt64/bin/pdftotext.exe", Path("/ucrt64/bin/pdftotext")):
+            if Path(c).exists():
+                cand = str(c)
+                break
+    if cand:
+        out = path.with_name(path.name + ".pdftotext.tmp.txt")
+        try:
+            subprocess.run(
+                [cand, "-layout", "-enc", "UTF-8", str(path), str(out)],
+                timeout=60,
+                capture_output=True,
+            )
+            if out.exists():
+                text = decode_text_bytes(out.read_bytes())
+                out.unlink(missing_ok=True)
+                if text.strip():
+                    return text
+        except Exception:
+            try:
+                out.unlink(missing_ok=True)
+            except Exception:
+                pass
+    return ""
+
+
+def extract_text(kind: str, path: Path) -> str:
+    k = kind.lower()
+    if k in (".md", ".markdown", ".txt"):
+        return decode_text_bytes(path.read_bytes())
+    if k == ".docx":
+        return extract_docx_text(path)
+    if k == ".pdf":
+        return extract_pdf_text(path)
+    return ""
+
+
+def resolve_import(root: Path, rel: str) -> Path | None:
+    rel = (rel or "").replace("\\", "/").lstrip("/")
+    if not rel.startswith("imports/") or ".." in rel.split("/"):
+        return None
+    p = (root / rel).resolve()
+    try:
+        p.relative_to((root / "imports").resolve())
+    except ValueError:
+        return None
+    return p if p.is_file() else None
+
+
+def import_file(root: Path, name: str, data: bytes) -> dict:
+    base = sanitize_name(name)
+    ext = Path(base).suffix.lower()
+    if ext not in IMPORT_EXTS:
+        raise ValueError("只支持 PDF / Markdown(.md) / TXT / DOCX 这几种文件")
+    if not data:
+        raise ValueError("文件是空的")
+    if len(data) > MAX_IMPORT_BYTES:
+        raise ValueError("文件太大了（上限 20MB）")
+    day = dt.date.today().isoformat()
+    idir = root / "imports"
+    idir.mkdir(exist_ok=True)
+    target = idir / f"{day}_{base}"
+    i = 2
+    while target.exists():
+        target = idir / f"{day}_{Path(base).stem}-{i}{ext}"
+        i += 1
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, target)
+
+    text = extract_text(ext, target).replace("\r\n", "\n").replace("\r", "\n").strip()
+    truncated = len(text) > MAX_TEXT_CHARS
+    if truncated:
+        text = text[:MAX_TEXT_CHARS].rstrip() + "\n\n…（后面内容太长，已截断）"
+    note = ""
+    if ext == ".pdf" and not text:
+        note = "PDF 已收好原件，但没提取到文字（可能是扫描件）。可以在下面写一句说明；整理时我会读原件。"
+    rel = target.relative_to(root).as_posix()
+    return {
+        "ok": True,
+        "name": base,
+        "savedAs": rel,
+        "kind": ext,
+        "size": len(data),
+        "chars": len(text),
+        "truncated": truncated,
+        "text": text,
+        "note": note,
+        "title": Path(base).stem[:40],
+    }
 
 
 # ── 认知地图索引解析（读 SKILL.md 里的表格）─────────────────────────────────
@@ -230,7 +392,7 @@ def find_pending_blocks(text: str) -> list[dict]:
                 break
             if WEB_NEW_MARK in s:
                 has_new = True
-            if s.startswith("📎") or MARK_RE.search(s):
+            if "已整理" in s or "分析见" in s:
                 has_done = True
             j += 1
         if has_new and not has_done and buf:
@@ -389,10 +551,21 @@ def add_diary(root: Path, payload: dict) -> dict:
     mood = str(payload.get("mood") or "").strip()[:80]
     title = re.sub(r"\s+", " ", str(payload.get("title") or "").strip())[:40] or derive_title(text)
 
+    source = str(payload.get("source") or "").strip()
+    src_name = ""
+    if source:
+        sp = resolve_import(root, source)
+        if not sp:
+            raise ValueError("原件找不到（imports/ 里没有这个文件）")
+        source = sp.relative_to(root).as_posix()
+        src_name = sp.name
+
     ddir = root / "diary"
     ddir.mkdir(exist_ok=True)
     path = ddir / f"{date}.md"
     quote = make_quote(text)
+    if source:
+        quote += f"\n\n📎 原件：[{src_name}](../{source})"
     created = not path.exists()
 
     if created:
@@ -426,6 +599,7 @@ def add_diary(root: Path, payload: dict) -> dict:
         "title": title,
         "path": f"diary/{date}.md",
         "url": f"#/diary/{date}",
+        "source": source,
     }
 
 
@@ -581,6 +755,21 @@ class Handler(BaseHTTPRequestHandler):
                         "words": count_words(text),
                     }
                 )
+            if path == "/api/raw":
+                rel = (qs.get("path") or [""])[0]
+                p = resolve_import(self.root, rel)
+                if not p:
+                    return self._error(404, "找不到这个文件")
+                ctype = RAW_MIME.get(p.suffix.lower(), "application/octet-stream")
+                data = p.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Disposition", "inline")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 return self._json({"q": q, "results": search_docs(self.root, q)})
@@ -595,8 +784,25 @@ class Handler(BaseHTTPRequestHandler):
         try:
             u = urllib.parse.urlsplit(self.path)
             path = urllib.parse.unquote(u.path)
-            if path != "/api/diary":
+            qs = urllib.parse.parse_qs(u.query)
+            if path not in ("/api/diary", "/api/import"):
                 return self._error(404, "没有这个接口")
+
+            if path == "/api/import":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0:
+                    return self._error(400, "文件是空的")
+                if length > MAX_IMPORT_BYTES:
+                    return self._error(413, "文件太大了（上限 20MB）")
+                data = self.rfile.read(length)
+                name = (qs.get("name") or [self.headers.get("X-Filename") or "file"])[0]
+                try:
+                    res = import_file(self.root, name, data)
+                except ValueError as e:
+                    return self._error(400, str(e))
+                print(f"  ↥ 导入文件 → {res['savedAs']}（提取 {res['chars']} 字）")
+                return self._json(res)
+
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > 1024 * 1024:
                 return self._error(400, "请求内容为空或太大")

@@ -124,6 +124,10 @@
       }
       if (href.startsWith('#')) return `<a href="${href}">${label}</a>`;
       const resolved = resolveRel(basePath, href);
+      const rawPath = resolvePath(basePath, href);
+      if (rawPath && rawPath.startsWith('imports/')) {
+        return `<a href="/api/raw?path=${encodeURIComponent(rawPath)}" target="_blank" rel="noopener">${label}</a>`;
+      }
       if (!resolved) return `<span class="link-muted">${label}</span>`;
       return `<a href="${routeForPath(resolved)}">${label}</a>`;
     });
@@ -134,12 +138,11 @@
     return t;
   }
 
-  function resolveRel(basePath, target) {
+  function resolvePath(basePath, target) {
     let t = String(target || '').split('#')[0].split('?')[0];
     if (!t) return null;
     try { t = decodeURIComponent(t); } catch (e) { /* keep */ }
     t = t.replace(/\\/g, '/');
-    if (!t.toLowerCase().endsWith('.md')) return null;
     const stack = basePath && basePath.includes('/') ? basePath.split('/').slice(0, -1) : [];
     const segs = t.startsWith('/') ? [] : stack.slice();
     for (const seg of t.replace(/^\//, '').split('/')) {
@@ -147,7 +150,13 @@
       if (seg === '..') segs.pop();
       else segs.push(seg);
     }
-    const out = segs.join('/');
+    return segs.join('/') || null;
+  }
+
+  function resolveRel(basePath, target) {
+    const t = String(target || '');
+    if (!t.toLowerCase().split('#')[0].split('?')[0].endsWith('.md')) return null;
+    const out = resolvePath(basePath, target);
     if (!out) return null;
     const ok = out === 'SKILL.md' || out === 'README.md' || out === 'correction-log.md'
       || out.startsWith('modules/') || out.startsWith('diary/');
@@ -1038,8 +1047,155 @@
     }
   }
 
+  // ── 导入文件（PDF / Markdown / TXT / DOCX）────────────────────────────
+
+  function openImport() {
+    const wrap = $('#import-modal');
+    if (!wrap) return;
+    wrap.hidden = false;
+    requestAnimationFrame(() => wrap.classList.add('show'));
+    document.body.classList.add('drawer-open');
+    renderImportPick();
+  }
+
+  function closeImport() {
+    const wrap = $('#import-modal');
+    if (!wrap) return;
+    wrap.classList.remove('show');
+    document.body.classList.remove('drawer-open');
+    setTimeout(() => {
+      if (!wrap.classList.contains('show')) {
+        wrap.hidden = true;
+        wrap.innerHTML = '';
+      }
+    }, 220);
+  }
+
+  function renderImportPick(err) {
+    const wrap = $('#import-modal');
+    if (!wrap) return;
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head">
+        <span class="modal-title" id="import-title">导入文件</span>
+        <button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button>
+      </div>
+      ${err ? `<p class="import-error">${esc(err)}</p>` : ''}
+      <label class="dropzone" id="import-drop">
+        <input type="file" id="import-file" accept=".pdf,.md,.markdown,.txt,.docx" hidden>
+        <span class="drop-ico">↥</span>
+        <span class="drop-title">点击选择，或把文件拖到这里</span>
+        <span class="drop-sub">支持 PDF · Markdown(.md) · TXT · DOCX · 单文件 ≤ 20MB</span>
+      </label>
+      <p class="import-hint">原件会存进 <code>imports/</code>，文字提取出来先给你过目，再记进日记（待整理）。</p>
+    </div>`;
+    $('[data-import-close]', wrap).addEventListener('click', closeImport);
+    const input = $('#import-file');
+    input.addEventListener('change', () => {
+      if (input.files && input.files[0]) handleImportFile(input.files[0]);
+    });
+    const zone = $('#import-drop');
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drag'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      zone.classList.remove('drag');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleImportFile(e.dataTransfer.files[0]);
+      }
+    });
+  }
+
+  async function handleImportFile(file) {
+    const wrap = $('#import-modal');
+    const card = $('.modal-card', wrap);
+    if (card) card.insertAdjacentHTML('beforeend', `<div class="import-loading">正在读取「${esc(file.name)}」…</div>`);
+    try {
+      const res = await fetchJSON('/api/import?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+      renderImportEdit(res);
+    } catch (e) {
+      renderImportPick(e.message);
+    }
+  }
+
+  function renderImportEdit(res) {
+    const wrap = $('#import-modal');
+    const kind = String(res.kind || '').replace('.', '').toUpperCase() || 'FILE';
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head">
+        <span class="modal-title" id="import-title">导入文件</span>
+        <button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button>
+      </div>
+      <div class="import-fileinfo">
+        <span class="file-chip">${esc(kind)}</span>
+        <span class="file-name">${esc(res.name)}</span>
+        <span class="file-meta">${res.chars || 0} 字${res.truncated ? '（已截断）' : ''}</span>
+      </div>
+      <div class="import-saved">原件已保存 → <code>${esc(res.savedAs)}</code></div>
+      ${res.note ? `<p class="import-note">${esc(res.note)}</p>` : ''}
+      <label class="import-label" for="imp-text">提取到的文字（可修改 / 可补写）</label>
+      <textarea id="imp-text" class="import-text" rows="9" placeholder="没提取到文字的话，可以在这里写一句说明；或者点「只保存原件」。">${esc(res.text || '')}</textarea>
+      <div class="import-meta">
+        <label><span>日期</span><input type="date" id="imp-date" value="${todayStr()}"></label>
+        <label><span>地点</span><input type="text" id="imp-place" placeholder="待填"></label>
+        <label><span>天气</span><input type="text" id="imp-weather" placeholder="待填"></label>
+        <label><span>情绪</span><input type="text" id="imp-mood" placeholder="几个词"></label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="imp-only">只保存原件</button>
+        <span class="modal-spacer"></span>
+        <button type="button" class="btn btn-ghost" id="imp-again">重新选择</button>
+        <button type="button" class="btn btn-primary" id="imp-save">记进日记</button>
+      </div>
+    </div>`;
+    $('[data-import-close]', wrap).addEventListener('click', closeImport);
+    $('#imp-again').addEventListener('click', () => renderImportPick());
+    $('#imp-only').addEventListener('click', () => {
+      closeImport();
+      toast(`原件已保存到 ${res.savedAs}`);
+    });
+    $('#imp-save').addEventListener('click', async () => {
+      const ta = $('#imp-text');
+      const text = ta.value.trim();
+      if (!text) {
+        toast('没有文字可记——写一句说明，或点「只保存原件」', true);
+        ta.focus();
+        return;
+      }
+      const btn = $('#imp-save');
+      btn.disabled = true;
+      btn.textContent = '正在记…';
+      try {
+        const r = await fetchJSON('/api/diary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: $('#imp-date').value || todayStr(),
+            place: $('#imp-place').value,
+            weather: $('#imp-weather').value,
+            mood: $('#imp-mood').value,
+            text,
+            source: res.savedAs,
+            title: (res.title || '').slice(0, 40) || undefined,
+          }),
+        });
+        state.cache.clear();
+        closeImport();
+        toast(`已导入并记进日记 · ${r.path}`);
+        await render();
+      } catch (e) {
+        toast('没记上：' + e.message, true);
+        btn.disabled = false;
+        btn.textContent = '记进日记';
+      }
+    });
+  }
+
   function bindStatic() {
     $('#new-entry-btn').addEventListener('click', focusComposer);
+    const importBtn = $('#import-btn');
+    if (importBtn) importBtn.addEventListener('click', openImport);
+    const modal = $('#import-modal');
+    if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeImport(); });
     $('#search-btn').addEventListener('click', openSearch);
     $('#toc-btn').addEventListener('click', openToc);
     $('#toc-close').addEventListener('click', closeToc);
@@ -1052,7 +1208,7 @@
         e.preventDefault();
         openSearch();
       }
-      if (e.key === 'Escape') closeToc();
+      if (e.key === 'Escape') { closeToc(); closeImport(); }
     });
     window.addEventListener('scroll', () => {
       if (state.onDocScroll) requestAnimationFrame(() => { if (state.onDocScroll) state.onDocScroll(); });
