@@ -90,6 +90,10 @@
     return hit ? hit.color : '#111111';
   }
 
+  function inkOn(color) {
+    return (color === '#FFC845' || color === '#2EC4B6') ? '#16120F' : '#FFFFFF';
+  }
+
   function groupInfoForPath(path) {
     const ov = state.overview;
     if (ov) {
@@ -318,7 +322,7 @@
     }
   }
 
-  // ── 顶部导航 / 目录抽屉 ───────────────────────────────────────────────
+  // ── 侧栏导航 / 目录抽屉 ───────────────────────────────────────────────
 
   function renderChrome() {
     const ov = state.overview;
@@ -328,6 +332,19 @@
       const n = (ov.pending && ov.pending.total) || 0;
       badge.hidden = !n;
       badge.textContent = n;
+    }
+
+    const sideEl = $('#side-modules');
+    if (sideEl) {
+      sideEl.innerHTML = ov.groups.map((g) => {
+        const mods = g.modules.filter((m) => m.exists !== false && m.path.startsWith('modules/'));
+        if (!mods.length) return '';
+        const gc = colorForGroup(g.name);
+        return `<div class="side-group">
+          <div class="side-group-name"><span class="side-group-dot" style="background:${gc}"></span>${esc(g.name)}</div>
+          ${mods.map((m) => `<a class="side-link" href="${routeForPath(m.path)}" data-path="${esc(m.path)}" style="--tc:${gc};--tct:${inkOn(gc)}">${esc(m.title)}</a>`).join('')}
+        </div>`;
+      }).join('');
     }
 
     const el = $('#toc-list');
@@ -349,21 +366,25 @@
       el.innerHTML = parts.join('');
     }
 
-    const foot = $('#drawer-foot');
-    if (foot) {
-      const last = ov.stats.lastUpdated ? `最近更新 ${fmtDate(ov.stats.lastUpdated)}` : '还没有记录';
-      foot.innerHTML = `本地档案 · ${esc(ov.root)}<br>${ov.stats.days} 天日记 · ${last}`;
-    }
+    const last = ov.stats.lastUpdated ? `最近更新 ${fmtDate(ov.stats.lastUpdated)}` : '还没有记录';
+    const footHtml = `本地档案 · ${esc(ov.root)}<br>${ov.stats.days} 天日记 · ${last}`;
+    const foot = $('#side-foot');
+    if (foot) foot.innerHTML = footHtml;
+    const dFoot = $('#drawer-foot');
+    if (dFoot) dFoot.innerHTML = footHtml;
     updateNav(parseHash());
   }
 
   function updateNav(route) {
-    $$('.tab').forEach((a) => {
+    $$('.nav a').forEach((a) => {
       const key = a.dataset.nav;
       const active = (key === 'home' && route.name === 'home')
         || (key === 'map' && route.name === 'map')
         || (key === 'diary' && (route.name === 'diary' || route.name === 'diaryDetail'));
       a.classList.toggle('active', active);
+    });
+    $$('.side-link').forEach((a) => {
+      a.classList.toggle('active', route.name === 'doc' && a.dataset.path === route.path);
     });
     $$('.toc-item').forEach((a) => {
       a.classList.toggle('active', route.name === 'doc' && a.dataset.path === route.path);
@@ -490,8 +511,13 @@
       const mods = g.modules.filter((m) => m.exists !== false && m.path !== 'diary/README.md');
       if (!mods.length) return '';
       const gc = colorForGroup(g.name);
+      const gct = inkOn(gc);
       return `<div class="group-block">
-        <div class="group-head"><span class="group-dot" style="background:${gc}"></span><h3>${esc(g.name)}</h3><span class="group-line"></span></div>
+        <div class="group-head">
+          <span class="group-pill" style="--gc:${gc};--gct:${gct}">${esc(g.name)}</span>
+          <span class="group-line"></span>
+          <span class="group-count">${mods.length} 个</span>
+        </div>
         <div class="module-grid">
           ${mods.map((m) => `<a class="module-card" href="${routeForPath(m.path)}" style="--gc:${gc}">
             <div class="module-card-top"><span class="module-title">${esc(m.title)}</span><span class="module-dot"></span></div>
@@ -561,6 +587,13 @@
     const greet = h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 13 ? '中午好' : h < 18 ? '下午好' : h < 23 ? '晚上好' : '夜深了';
     const dateLine = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
     const days = ov.stats.days;
+    const dims = ov.groups
+      .filter((g) => g.modules.some((m) => m.exists !== false && m.path.startsWith('modules/')))
+      .map((g) => {
+        const gc = colorForGroup(g.name);
+        const count = g.modules.filter((m) => m.exists !== false && m.path.startsWith('modules/')).length;
+        return `<span class="dim-pill" style="--gc:${gc};--gct:${inkOn(gc)}">${esc(g.name)} <b>${count}</b></span>`;
+      }).join('');
 
     view.innerHTML = `
       <section class="hero">
@@ -569,6 +602,7 @@
         <p class="hero-sub">${days
           ? `这是你的自我认知档案。已经记了 <strong>${days}</strong> 天，共 ${ov.stats.words.toLocaleString()} 字。`
           : '这是你的自我认知档案，现在还空着。不用填表——说一件今天的事、一段回忆、一个念头就好。'}</p>
+        <div class="dim-pills">${dims}</div>
       </section>
 
       ${pendingBannerHtml(ov)}
