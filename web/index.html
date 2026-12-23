@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>认识我自己</title>
+  <script>
+    try { if (localStorage.getItem('know-myself-theme') === 'morandi') document.documentElement.setAttribute('data-theme', 'morandi'); } catch (e) {}
+  </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%2316120F'/%3E%3Crect x='4' y='4' width='9' height='9' rx='2.5' fill='%233A86FF'/%3E%3Crect x='15' y='4' width='9' height='9' rx='2.5' fill='%23FF5E5B'/%3E%3Crect x='4' y='15' width='9' height='9' rx='2.5' fill='%232EC4B6'/%3E%3Crect x='15' y='15' width='9' height='9' rx='2.5' fill='%23FFC845'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/web/styles.css">
 </head>
@@ -20,10 +23,10 @@
       <a class="brand" href="#/" aria-label="认识我自己 · 首页">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 28 28" width="24" height="24">
-            <rect x="2" y="2" width="10" height="10" rx="3" fill="#3A86FF"/>
-            <rect x="16" y="2" width="10" height="10" rx="3" fill="#FF5E5B"/>
-            <rect x="2" y="16" width="10" height="10" rx="3" fill="#2EC4B6"/>
-            <rect x="16" y="16" width="10" height="10" rx="3" fill="#FFC845"/>
+            <rect x="2" y="2" width="10" height="10" rx="3" style="fill:var(--blue)"/>
+            <rect x="16" y="2" width="10" height="10" rx="3" style="fill:var(--coral)"/>
+            <rect x="2" y="16" width="10" height="10" rx="3" style="fill:var(--mint)"/>
+            <rect x="16" y="16" width="10" height="10" rx="3" style="fill:var(--yellow)"/>
           </svg>
         </span>
         <span class="brand-text">
@@ -35,6 +38,11 @@
       <button type="button" class="btn btn-primary btn-block" id="new-entry-btn">＋ 记一笔</button>
       <button type="button" class="btn btn-ghost btn-block import-btn" id="import-btn">↥ 导入文件</button>
 
+      <div class="theme-switch" id="theme-switch" role="group" aria-label="界面配色风格">
+        <button type="button" data-theme-set="dopamine" class="active"><i class="ts-swatch ts-dopa"></i>多巴胺</button>
+        <button type="button" data-theme-set="morandi"><i class="ts-swatch ts-mora"></i>莫兰迪</button>
+      </div>
+
       <button type="button" class="search-trigger" id="search-btn" aria-label="搜索档案">
         <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12.6 12.6L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <span>搜索档案</span>
@@ -42,10 +50,11 @@
       </button>
 
       <nav class="nav" aria-label="主导航">
-        <a href="#/" data-nav="home"><i class="nav-dot" style="background:#FFF7EC"></i>概览</a>
-        <a href="#/map" data-nav="map"><i class="nav-dot" style="background:#3A86FF"></i>认知地图</a>
-        <a href="#/diary" data-nav="diary"><i class="nav-dot" style="background:#FF5E5B"></i>日记<span class="nav-badge" id="nav-pending" hidden></span></a>
+        <a href="#/" data-nav="home"><i class="nav-dot"></i>概览</a>
+        <a href="#/map" data-nav="map"><i class="nav-dot"></i>认知地图</a>
+        <a href="#/diary" data-nav="diary"><i class="nav-dot"></i>日记<span class="nav-badge" id="nav-pending" hidden></span></a>
         <button type="button" class="nav-toc" id="toc-btn">目录 · 全部模块</button>
+        <button type="button" class="nav-theme" id="theme-toggle-btn">◐ 多巴胺</button>
       </nav>
 
       <div class="side-modules" id="side-modules"></div>

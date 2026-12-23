@@ -79,19 +79,20 @@
   // ── 维度色谱：每个分组一个颜色 ────────────────────────────────────────
 
   const GROUP_COLORS = [
-    { key: '基础认知', color: '#3A86FF' },
-    { key: '成长工具', color: '#2EC4B6' },
-    { key: '人格维度', color: '#FF5E5B' },
-    { key: '正在探索', color: '#FF6FB5' },
+    { key: '基础认知', color: 'var(--blue)', on: 'var(--on-blue)' },
+    { key: '成长工具', color: 'var(--mint)', on: 'var(--on-mint)' },
+    { key: '人格维度', color: 'var(--coral)', on: 'var(--on-coral)' },
+    { key: '正在探索', color: 'var(--pink)', on: 'var(--on-pink)' },
   ];
 
   function colorForGroup(name) {
     const hit = GROUP_COLORS.find((g) => String(name || '').includes(g.key));
-    return hit ? hit.color : '#111111';
+    return hit ? hit.color : 'var(--ink)';
   }
 
-  function inkOn(color) {
-    return (color === '#FFC845' || color === '#2EC4B6') ? '#16120F' : '#FFFFFF';
+  function onColorForGroup(name) {
+    const hit = GROUP_COLORS.find((g) => String(name || '').includes(g.key));
+    return hit ? hit.on : 'var(--card)';
   }
 
   function groupInfoForPath(path) {
@@ -103,7 +104,7 @@
         }
       }
     }
-    return { group: '档案', color: '#111111' };
+    return { group: '档案', color: 'var(--ink)' };
   }
 
   function colorForPath(path) { return groupInfoForPath(path).color; }
@@ -366,7 +367,7 @@
         const gc = colorForGroup(g.name);
         return `<div class="side-group">
           <div class="side-group-name"><span class="side-group-dot" style="background:${gc}"></span>${esc(g.name)}</div>
-          ${mods.map((m) => `<a class="side-link" href="${routeForPath(m.path)}" data-path="${esc(m.path)}" style="--tc:${gc};--tct:${inkOn(gc)}">${esc(m.title)}</a>`).join('')}
+          ${mods.map((m) => `<a class="side-link" href="${routeForPath(m.path)}" data-path="${esc(m.path)}" style="--tc:${gc};--tct:${onColorForGroup(g.name)}">${esc(m.title)}</a>`).join('')}
         </div>`;
       }).join('');
     }
@@ -535,7 +536,7 @@
       const mods = g.modules.filter((m) => m.exists !== false && m.path !== 'diary/README.md');
       if (!mods.length) return '';
       const gc = colorForGroup(g.name);
-      const gct = inkOn(gc);
+      const gct = onColorForGroup(g.name);
       return `<div class="group-block">
         <div class="group-head">
           <span class="group-pill" style="--gc:${gc};--gct:${gct}">${esc(g.name)}</span>
@@ -616,7 +617,7 @@
       .map((g) => {
         const gc = colorForGroup(g.name);
         const count = g.modules.filter((m) => m.exists !== false && m.path.startsWith('modules/')).length;
-        return `<span class="dim-pill" style="--gc:${gc};--gct:${inkOn(gc)}">${esc(g.name)} <b>${count}</b></span>`;
+        return `<span class="dim-pill" style="--gc:${gc};--gct:${onColorForGroup(g.name)}">${esc(g.name)} <b>${count}</b></span>`;
       }).join('');
 
     view.innerHTML = `
@@ -885,7 +886,7 @@
 
     const nodesSvg = nodes.map((n) => {
       const lineH = n.lines.length > 1 ? 16 : 0;
-      const gc = n.core ? '#FFC845' : colorForPath(n.path);
+      const gc = n.core ? 'var(--yellow)' : colorForPath(n.path);
       const texts = n.lines.map((ln, k) => {
         const y = (k - (n.lines.length - 1) / 2) * lineH + 4.5;
         return `<text x="0" y="${y}" text-anchor="middle"${n.small ? ' style="font-size:10.5px"' : ''}>${esc(ln)}</text>`;
@@ -917,7 +918,7 @@
           </svg>
         </div>
         <div class="map-legend">
-          <span><i class="legend-dot" style="background:#111111;box-shadow:0 0 0 2px #FFC845"></i>核心</span>
+          <span><i class="legend-dot" style="background:var(--core-bg);box-shadow:0 0 0 2px var(--core-ring)"></i>核心</span>
           ${legendGroups}
           <span class="legend-sep">实线 主要关联 · 虚线 辅助</span>
         </div>
@@ -1190,8 +1191,29 @@
     });
   }
 
+  // ── 配色风格：多巴胺 / 莫兰迪 ─────────────────────────────────────────
+
+  const THEME_KEY = 'know-myself-theme';
+
+  function currentTheme() {
+    try { return localStorage.getItem(THEME_KEY) === 'morandi' ? 'morandi' : 'dopamine'; } catch (e) { return 'dopamine'; }
+  }
+
+  function applyTheme(theme) {
+    if (theme === 'morandi') document.documentElement.setAttribute('data-theme', 'morandi');
+    else document.documentElement.removeAttribute('data-theme');
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+    $$('[data-theme-set]').forEach((b) => b.classList.toggle('active', b.dataset.themeSet === theme));
+    const mb = $('#theme-toggle-btn');
+    if (mb) mb.textContent = theme === 'morandi' ? '◐ 莫兰迪' : '◐ 多巴胺';
+  }
+
   function bindStatic() {
     $('#new-entry-btn').addEventListener('click', focusComposer);
+    $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.themeSet)));
+    const themeBtn = $('#theme-toggle-btn');
+    if (themeBtn) themeBtn.addEventListener('click', () => applyTheme(currentTheme() === 'morandi' ? 'dopamine' : 'morandi'));
+    applyTheme(currentTheme());
     const importBtn = $('#import-btn');
     if (importBtn) importBtn.addEventListener('click', openImport);
     const modal = $('#import-modal');
