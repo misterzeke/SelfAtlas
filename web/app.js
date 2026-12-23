@@ -1,0 +1,804 @@
+/* 认识我自己 · 网页版前端（无框架、无外部依赖） */
+(() => {
+  'use strict';
+
+  const DRAFT_KEY = 'know-myself-draft-v1';
+  const state = { overview: null, cache: new Map(), focusComposer: false, searchTimer: null };
+
+  // ── 小工具 ────────────────────────────────────────────────────────────
+
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
+  const esc = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.getMonth() + 1}月${d.getDate()}日`;
+  }
+
+  function fmtDateTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${hh}:${mm}`;
+  }
+
+  function weekdayOf(dateStr) {
+    const d = new Date(dateStr + 'T00:00:00');
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('zh-CN', { weekday: 'long' });
+  }
+
+  let toastTimer = null;
+  function toast(msg, isError = false) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.toggle('error', !!isError);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  }
+
+  async function fetchJSON(url, opts) {
+    let res;
+    try {
+      res = await fetch(url, opts);
+    } catch (e) {
+      throw new Error('连不上本地服务——确认终端里 python scripts/serve_web.py 还开着');
+    }
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* ignore */ }
+    if (!res.ok) throw new Error((data && data.error) || `请求失败（${res.status}）`);
+    return data;
+  }
+
+  function routeForPath(p) {
+    const dm = /^diary\/(\d{4}-\d{2}-\d{2})\.md$/.exec(p);
+    if (dm) return `#/diary/${dm[1]}`;
+    return '#/doc/' + encodeURI(p);
+  }
+
+  function allModulePaths() {
+    const set = new Set();
+    const ov = state.overview;
+    if (!ov) return set;
+    for (const g of ov.groups) for (const m of g.modules) if (m.exists !== false) set.add(m.path);
+    return set;
+  }
+
+  // ── Markdown 渲染（够用就好的离线渲染器）─────────────────────────────
+
+  function inline(text, basePath) {
+    let t = esc(text);
+    const codes = [];
+    t = t.replace(/`([^`]+)`/g, (m, c) => {
+      codes.push(c);
+      return `\u0001${codes.length - 1}\u0001`;
+    });
+    t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt) => `<span class="link-muted">${alt || '图片'}</span>`);
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => {
+      if (/^https?:\/\//i.test(href)) {
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      }
+      if (href.startsWith('#')) return `<a href="${href}">${label}</a>`;
+      const resolved = resolveRel(basePath, href);
+      if (!resolved) return `<span class="link-muted">${label}</span>`;
+      return `<a href="${routeForPath(resolved)}">${label}</a>`;
+    });
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    t = t.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+    t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    t = t.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code>${codes[+i]}</code>`);
+    return t;
+  }
+
+  function resolveRel(basePath, target) {
+    let t = String(target || '').split('#')[0].split('?')[0];
+    if (!t) return null;
+    try { t = decodeURIComponent(t); } catch (e) { /* keep */ }
+    t = t.replace(/\\/g, '/');
+    if (!t.toLowerCase().endsWith('.md')) return null;
+    const stack = basePath && basePath.includes('/') ? basePath.split('/').slice(0, -1) : [];
+    const segs = t.startsWith('/') ? [] : stack.slice();
+    for (const seg of t.replace(/^\//, '').split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') segs.pop();
+      else segs.push(seg);
+    }
+    const out = segs.join('/');
+    if (!out) return null;
+    const ok = out === 'SKILL.md' || out === 'README.md' || out === 'correction-log.md'
+      || out.startsWith('modules/') || out.startsWith('diary/');
+    return ok ? out : null;
+  }
+
+  function splitRow(line) {
+    return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((s) => s.trim());
+  }
+
+  function isTableSep(line) {
+    return !!line && line.includes('|') && line.includes('-') && /^[\s|:\-]+$/.test(line) && /-{2,}/.test(line);
+  }
+
+  function startsBlock(lines, i) {
+    const t = (lines[i] || '').trim();
+    if (!t) return true;
+    if (/^(#{1,6}\s|>|@@CODE\d+@@$)/.test(t)) return true;
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) return true;
+    if (/^([-*+]|\d+\.)\s+/.test(t)) return true;
+    if (t.includes('|') && isTableSep(lines[i + 1])) return true;
+    return false;
+  }
+
+  function parseList(lines, i, basePath, ctx) {
+    const first = lines[i].match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+    const baseIndent = first[1].length;
+    const ordered = /\d+\./.test(first[2]);
+    let html = ordered ? '<ol>' : '<ul>';
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) break;
+      const m = line.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+      if (!m) break;
+      const indent = m[1].length;
+      if (indent < baseIndent) break;
+      if (indent > baseIndent) {
+        const sub = parseList(lines, i, basePath, ctx);
+        html = html.replace(/<\/li>$/, '') + sub.html + '</li>';
+        i = sub.next;
+        continue;
+      }
+      let content = m[3];
+      let task = null;
+      const tm = content.match(/^\[([ xX])\]\s*(.*)$/);
+      if (tm) { task = tm[1].toLowerCase() === 'x'; content = tm[2]; }
+      i++;
+      while (i < lines.length && lines[i].trim()
+        && !/^(\s*)([-*+]|\d+\.)\s+/.test(lines[i])
+        && !startsBlock(lines, i)) {
+        content += ' ' + lines[i].trim();
+        i++;
+      }
+      const prefix = task === null ? '' : `<input type="checkbox" disabled ${task ? 'checked' : ''}> `;
+      html += `<li${task !== null ? ' class="task"' : ''}>${prefix}${inline(content, basePath)}</li>`;
+    }
+    html += ordered ? '</ol>' : '</ul>';
+    return { html, next: i };
+  }
+
+  function mdToHtml(src, basePath, ctx) {
+    if (!ctx) ctx = { codes: [] };
+    src = String(src || '').replace(/\r\n?/g, '\n');
+    src = src.replace(/```([\w-]*)\n([\s\S]*?)```/g, (m, lang, code) => {
+      ctx.codes.push({ lang, code });
+      return `\n@@CODE${ctx.codes.length - 1}@@\n`;
+    });
+    const lines = src.split('\n');
+    let i = 0;
+    let out = '';
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const t = line.trim();
+      if (!t) { i++; continue; }
+
+      const cm = t.match(/^@@CODE(\d+)@@$/);
+      if (cm) {
+        const c = ctx.codes[+cm[1]] || { lang: '', code: '' };
+        if (c.lang === 'mermaid') {
+          out += '<div class="mermaid-card"><span>模块关系图</span><a href="#/map">打开认知地图 →</a></div>';
+        } else {
+          out += `<pre class="code"><code>${esc(c.code)}</code></pre>`;
+        }
+        i++;
+        continue;
+      }
+
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { out += '<hr>'; i++; continue; }
+
+      const hm = t.match(/^(#{1,6})\s+(.*)$/);
+      if (hm) {
+        const lvl = hm[1].length;
+        out += `<h${lvl}>${inline(hm[2], basePath)}</h${lvl}>`;
+        i++;
+        continue;
+      }
+
+      if (t.startsWith('>')) {
+        const buf = [];
+        while (i < lines.length && lines[i].trim().startsWith('>')) {
+          buf.push(lines[i].replace(/^\s*>\s?/, ''));
+          i++;
+        }
+        out += `<blockquote>${mdToHtml(buf.join('\n'), basePath, ctx)}</blockquote>`;
+        continue;
+      }
+
+      if (t.includes('|') && isTableSep(lines[i + 1])) {
+        const header = splitRow(line);
+        const aligns = splitRow(lines[i + 1]).map((c) => /^:-+:$/.test(c) ? 'center' : /-+:$/.test(c) ? 'right' : 'left');
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim() && lines[i].trim().includes('|')) {
+          rows.push(splitRow(lines[i]));
+          i++;
+        }
+        out += '<div class="table-wrap"><table><thead><tr>'
+          + header.map((c, k) => `<th style="text-align:${aligns[k] || 'left'}">${inline(c, basePath)}</th>`).join('')
+          + '</tr></thead><tbody>'
+          + rows.map((r) => '<tr>' + r.map((c, k) => `<td style="text-align:${aligns[k] || 'left'}">${inline(c, basePath)}</td>`).join('') + '</tr>').join('')
+          + '</tbody></table></div>';
+        continue;
+      }
+
+      if (/^(\s*)([-*+]|\d+\.)\s+/.test(line)) {
+        const r = parseList(lines, i, basePath, ctx);
+        out += r.html;
+        i = r.next;
+        continue;
+      }
+
+      const para = [t];
+      i++;
+      while (i < lines.length && !startsBlock(lines, i)) {
+        para.push(lines[i].trim());
+        i++;
+      }
+      out += `<p>${para.map((p) => inline(p, basePath)).join('<br>')}</p>`;
+    }
+    return out;
+  }
+
+  // ── 路由 ──────────────────────────────────────────────────────────────
+
+  function parseHash() {
+    const raw = location.hash.replace(/^#/, '') || '/';
+    const qi = raw.indexOf('?');
+    let pathPart = qi >= 0 ? raw.slice(0, qi) : raw;
+    const query = qi >= 0 ? new URLSearchParams(raw.slice(qi + 1)) : new URLSearchParams();
+    try { pathPart = decodeURIComponent(pathPart); } catch (e) { /* keep */ }
+    const segs = pathPart.split('/').filter(Boolean);
+    if (!segs.length) return { name: 'home' };
+    if (segs[0] === 'map') return { name: 'map' };
+    if (segs[0] === 'diary') {
+      return segs[1] ? { name: 'diaryDetail', date: segs[1] } : { name: 'diary' };
+    }
+    if (segs[0] === 'doc') return { name: 'doc', path: segs.slice(1).join('/') };
+    if (segs[0] === 'search') return { name: 'search', q: query.get('q') || '' };
+    return { name: 'home' };
+  }
+
+  function go(hash) { location.hash = hash; }
+
+  function focusComposer() {
+    if (parseHash().name !== 'home') {
+      state.focusComposer = true;
+      go('#/');
+    } else {
+      const ta = $('#rec-text');
+      if (ta) ta.focus();
+    }
+  }
+
+  // ── 侧边栏 ────────────────────────────────────────────────────────────
+
+  function renderSidebar() {
+    const ov = state.overview;
+    const el = $('#side-modules');
+    if (!ov || !el) return;
+    const groups = ov.groups.map((g) => {
+      const mods = g.modules.filter((m) => m.exists !== false && m.path.startsWith('modules/'));
+      if (!mods.length) return '';
+      return `<div class="side-group">
+        <div class="side-group-name">${esc(g.name)}</div>
+        ${mods.map((m) => `<a class="side-link" href="${routeForPath(m.path)}" data-path="${esc(m.path)}">${esc(m.title)}</a>`).join('')}
+      </div>`;
+    }).join('');
+    el.innerHTML = groups;
+
+    const foot = $('#side-foot');
+    if (foot) {
+      const last = ov.stats.lastUpdated ? `最近更新 ${fmtDate(ov.stats.lastUpdated)}` : '还没有记录';
+      foot.innerHTML = `本地服务 · ${esc(ov.root)}<br>${ov.stats.days} 天日记 · ${last}`;
+    }
+    updateNav(parseHash());
+  }
+
+  function updateNav(route) {
+    $$('.nav a').forEach((a) => {
+      const key = a.dataset.nav;
+      const active = (key === 'home' && route.name === 'home')
+        || (key === 'map' && route.name === 'map')
+        || (key === 'diary' && (route.name === 'diary' || route.name === 'diaryDetail'));
+      a.classList.toggle('active', active);
+    });
+    $$('.side-link').forEach((a) => {
+      a.classList.toggle('active', route.name === 'doc' && a.dataset.path === route.path);
+    });
+  }
+
+  // ── 文件读取缓存 ──────────────────────────────────────────────────────
+
+  async function getFile(path) {
+    if (state.cache.has(path)) return state.cache.get(path);
+    const f = await fetchJSON('/api/file?path=' + encodeURIComponent(path));
+    state.cache.set(path, f);
+    return f;
+  }
+
+  // ── 首页 ──────────────────────────────────────────────────────────────
+
+  function readDraft() {
+    try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { return null; }
+  }
+
+  function composerHtml() {
+    const draft = readDraft() || {};
+    const v = (k, d = '') => esc(draft[k] ?? d);
+    return `<form id="record-form" autocomplete="off">
+      <div class="composer-head">
+        <span class="composer-title">记一笔</span>
+        <span class="composer-hint">你的原话会完整存入日记，一个标点不改</span>
+      </div>
+      <textarea id="rec-text" rows="5" placeholder="说说今天的事、一段回忆、一个冒出来的念头……">${v('text')}</textarea>
+      <div class="meta-row">
+        <label><span>日期</span><input type="date" id="rec-date" value="${v('date', todayStr())}"></label>
+        <label><span>地点</span><input type="text" id="rec-place" placeholder="待填" value="${v('place')}"></label>
+        <label><span>天气</span><input type="text" id="rec-weather" placeholder="待填" value="${v('weather')}"></label>
+        <label><span>情绪</span><input type="text" id="rec-mood" placeholder="几个词" value="${v('mood')}"></label>
+      </div>
+      <div class="composer-foot">
+        <span class="kbd-hint">Ctrl / ⌘ + Enter 保存</span>
+        <button type="submit" class="btn btn-primary" id="rec-submit">记好了</button>
+      </div>
+    </form>`;
+  }
+
+  function bindComposer() {
+    const form = $('#record-form');
+    if (!form) return;
+    const text = $('#rec-text');
+    const place = $('#rec-place');
+    const weather = $('#rec-weather');
+    const mood = $('#rec-mood');
+    const date = $('#rec-date');
+    const btn = $('#rec-submit');
+
+    const saveDraft = () => {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+          text: text.value, place: place.value, weather: weather.value, mood: mood.value, date: date.value,
+        }));
+      } catch (e) { /* 忽略存储失败 */ }
+    };
+    [text, place, weather, mood, date].forEach((el) => el.addEventListener('input', saveDraft));
+
+    text.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const t = text.value.trim();
+      if (!t) { text.focus(); toast('先写点什么再记哈'); return; }
+      btn.disabled = true;
+      const oldLabel = btn.textContent;
+      btn.textContent = '正在记…';
+      try {
+        const res = await fetchJSON('/api/diary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: date.value || todayStr(), place: place.value, weather: weather.value, mood: mood.value, text: t }),
+        });
+        try { localStorage.removeItem(DRAFT_KEY); } catch (err) { /* ignore */ }
+        state.cache.clear();
+        toast(`记好了 · 已写入 diary/${res.date}.md`);
+        await render();
+      } catch (err) {
+        toast('没记上：' + err.message, true);
+        btn.disabled = false;
+        btn.textContent = oldLabel;
+      }
+    });
+
+    if (state.focusComposer) {
+      state.focusComposer = false;
+      setTimeout(() => text.focus(), 50);
+    }
+  }
+
+  function moduleGroupsHtml(groups) {
+    return groups.map((g) => {
+      const mods = g.modules.filter((m) => m.exists !== false && m.path !== 'diary/README.md');
+      if (!mods.length) return '';
+      return `<div class="group-block">
+        <div class="group-head"><h3>${esc(g.name)}</h3><span class="group-line"></span></div>
+        <div class="module-grid">
+          ${mods.map((m) => `<a class="module-card" href="${routeForPath(m.path)}">
+            <div class="module-card-top"><span class="module-title">${esc(m.title)}</span><span class="module-dot"></span></div>
+            <p class="module-desc">${esc(m.desc || (m.when || ''))}</p>
+            <div class="module-meta">${m.words ? `${m.words} 字` : '空模板'}${m.updatedAt ? ` · ${fmtDate(m.updatedAt)}` : ''}</div>
+          </a>`).join('')}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function recentDiaryHtml(diaries) {
+    if (!diaries.length) {
+      return `<p class="empty-note">还没有日记。上面记下第一笔，这里就会长出来。</p>`;
+    }
+    return diaries.slice(0, 4).map((d) => `<a class="recent-item" href="${routeForPath(d.path)}">
+      <span class="recent-date">${d.date}</span>
+      <span class="recent-title">${esc(d.title)}</span>
+    </a>`).join('');
+  }
+
+  function renderHome(view) {
+    const ov = state.overview;
+    const h = new Date().getHours();
+    const greet = h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 13 ? '中午好' : h < 18 ? '下午好' : h < 23 ? '晚上好' : '夜深了';
+    const dateLine = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+    const days = ov.stats.days;
+
+    view.innerHTML = `
+      <section class="hero">
+        <div class="eyebrow">认识我自己 · ${esc(dateLine)}</div>
+        <h1>${greet}。</h1>
+        <p class="hero-sub">${days
+          ? `这是你的自我认知档案。已经记了 <strong>${days}</strong> 天，共 ${ov.stats.words.toLocaleString()} 字。`
+          : '这是你的自我认知档案，现在还空着。不用填表——说一件今天的事、一段回忆、一个念头就好。'}</p>
+      </section>
+
+      <section class="card composer-card">${composerHtml()}</section>
+
+      <section class="home-grid">
+        <div class="panel">
+          <div class="panel-head"><h2>最近日记</h2><a class="more" href="#/diary">全部日记 →</a></div>
+          ${recentDiaryHtml(ov.diary)}
+        </div>
+        <div class="panel tip-panel">
+          <h2>怎么用</h2>
+          <ul class="tip-list">
+            <li><span class="tip-num">1</span><span>在这里记一笔：原话直接写进 <strong>diary/YYYY-MM-DD.md</strong></span></li>
+            <li><span class="tip-num">2</span><span>想分析：回到 Claude 对话里说「帮我整理今天记的」，我来分析并分发到对应模块</span></li>
+            <li><span class="tip-num">3</span><span>想看：点开「认知地图」里的模块，或去「日记」回看原话</span></li>
+          </ul>
+          <p class="tip-foot">所有数据只存在你本机的 Markdown 文件里。</p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>档案模块</h2>
+          <span class="muted">慢慢长出来的 · 点开查看</span>
+        </div>
+        ${moduleGroupsHtml(ov.groups)}
+      </section>
+    `;
+    bindComposer();
+  }
+
+  // ── 日记 ──────────────────────────────────────────────────────────────
+
+  function diaryCardHtml(d) {
+    const chips = [];
+    if (d.place && d.place !== '待填') chips.push(`<span class="chip"><i>地点</i>${esc(d.place)}</span>`);
+    if (d.weather && d.weather !== '待填') chips.push(`<span class="chip"><i>天气</i>${esc(d.weather)}</span>`);
+    if (d.mood && d.mood !== '待填') chips.push(`<span class="chip"><i>情绪</i>${esc(d.mood)}</span>`);
+    return `<article class="diary-card" data-date="${esc(d.date)}" id="diary-${esc(d.date)}">
+      <button type="button" class="diary-head" aria-expanded="false">
+        <div class="diary-top">
+          <span class="diary-date">${esc(d.date)}<span>${esc(weekdayOf(d.date))}</span></span>
+          <span class="diary-title">${esc(d.title)}</span>
+        </div>
+        ${chips.length ? `<div class="diary-snap">${chips.join('')}</div>` : ''}
+        <p class="diary-excerpt">${esc(d.excerpt || '（还没有原话）')}</p>
+        <span class="chev">展开 ▾</span>
+      </button>
+      <div class="diary-body" hidden></div>
+    </article>`;
+  }
+
+  function diaryBodySource(content) {
+    let s = content.replace(/\r\n?/g, '\n');
+    s = s.replace(/^#\s+.*\n?/, '');
+    s = s.replace(/^- \*\*(日期|地点|天气|情绪)\*\*[：:].*\n/gm, '');
+    s = s.replace(/^\s*---\s*$/m, '');
+    return s.trim();
+  }
+
+  async function toggleDiaryCard(card, open) {
+    const date = card.dataset.date;
+    const head = $('.diary-head', card);
+    const body = $('.diary-body', card);
+    const isOpen = card.classList.contains('open');
+    if (isOpen && !open) {
+      card.classList.remove('open');
+      head.setAttribute('aria-expanded', 'false');
+      body.hidden = true;
+      $('.chev', head).textContent = '展开 ▾';
+      return;
+    }
+    card.classList.add('open');
+    head.setAttribute('aria-expanded', 'true');
+    body.hidden = false;
+    $('.chev', head).textContent = '收起 ▴';
+    if (body.dataset.loaded) return;
+    body.innerHTML = '<div class="loading">正在打开…</div>';
+    try {
+      const f = await getFile(`diary/${date}.md`);
+      body.innerHTML = `<div class="doc doc-embedded">${mdToHtml(diaryBodySource(f.content), f.path)}</div>`;
+      body.dataset.loaded = '1';
+    } catch (err) {
+      body.innerHTML = `<p class="empty-note">打不开：${esc(err.message)}</p>`;
+    }
+  }
+
+  function renderDiary(view, expandDate) {
+    const ov = state.overview;
+    const items = ov.diary;
+    view.innerHTML = `
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">DIARY · 原话库</div>
+          <h1>日记</h1>
+          <p class="page-sub">以时间为单位的原话库 · 共 ${items.length} 天</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="new-btn">＋ 记一笔</button>
+      </header>
+      ${items.length
+        ? `<div class="diary-list">${items.map(diaryCardHtml).join('')}</div>`
+        : `<div class="panel empty-note" style="padding:28px 24px">还没有日记。点「＋ 记一笔」写下第一段原话吧。</div>`}
+    `;
+    $('#new-btn').addEventListener('click', focusComposer);
+    $$('.diary-card').forEach((card) => {
+      $('.diary-head', card).addEventListener('click', () => toggleDiaryCard(card));
+    });
+    if (expandDate) {
+      const card = document.getElementById('diary-' + expandDate);
+      if (card) {
+        toggleDiaryCard(card, true);
+        setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      }
+    }
+  }
+
+  // ── 文档视图 ──────────────────────────────────────────────────────────
+
+  async function renderDoc(view, path) {
+    view.innerHTML = '<div class="loading">正在打开档案…</div>';
+    const f = await getFile(path);
+    const body = f.content.replace(/^#\s+.*\n?/, '');
+    view.innerHTML = `
+      <header class="page-head doc-head">
+        <div>
+          <a class="back-link" href="#/map">← 认知地图</a>
+          <h1>${esc(f.title)}</h1>
+          <div class="doc-meta"><code>${esc(f.path)}</code><span>${f.words} 字</span><span>更新于 ${fmtDateTime(f.updatedAt)}</span></div>
+        </div>
+      </header>
+      <article class="card doc">${mdToHtml(body, f.path)}</article>
+      <footer class="doc-foot">
+        <button type="button" class="btn btn-ghost" id="doc-record-btn">＋ 记一笔</button>
+        <a class="btn btn-ghost" href="#/diary">看日记</a>
+      </footer>
+    `;
+    const btn = $('#doc-record-btn');
+    if (btn) btn.addEventListener('click', focusComposer);
+  }
+
+  // ── 认知地图 ──────────────────────────────────────────────────────────
+
+  const MAP_NODES = [
+    { id: 'A', path: 'modules/核心自我认知.md', label: '核心自我认知', lines: ['核心', '自我认知'], x: 540, y: 345, r: 54, core: true },
+    { id: 'B', path: 'modules/原生家庭线索.md', label: '原生家庭线索', lines: ['原生家庭', '线索'], x: 248, y: 142, r: 40 },
+    { id: 'C', path: 'modules/内部矛盾清单.md', label: '内部矛盾清单', lines: ['内部矛盾', '清单'], x: 186, y: 345, r: 40 },
+    { id: 'D', path: 'modules/路口指示牌.md', label: '路口指示牌', lines: ['路口', '指示牌'], x: 866, y: 338, r: 40 },
+    { id: 'E', path: 'modules/成长日志.md', label: '成长日志', lines: ['成长日志'], x: 540, y: 604, r: 42 },
+    { id: 'F', path: 'modules/核心价值观.md', label: '核心价值观', lines: ['核心', '价值观'], x: 168, y: 542, r: 38 },
+    { id: 'G', path: 'modules/爱好地图.md', label: '爱好地图', lines: ['爱好地图'], x: 338, y: 640, r: 36 },
+    { id: 'H', path: 'modules/人生时间线.md', label: '人生时间线', lines: ['人生', '时间线'], x: 556, y: 78, r: 38 },
+    { id: 'N', path: 'modules/人物档案.md', label: '人物档案', lines: ['人物档案'], x: 846, y: 112, r: 38 },
+    { id: 'I', path: 'modules/核心问题清单.md', label: '核心问题清单', lines: ['核心问题', '清单'], x: 1020, y: 222, r: 38 },
+    { id: 'J', path: 'modules/说话习惯.md', label: '说话习惯', lines: ['说话习惯'], x: 372, y: 216, r: 38 },
+    { id: 'K', path: 'modules/自我诊断协议.md', label: '自我诊断协议', lines: ['自我诊断', '协议'], x: 968, y: 528, r: 40 },
+    { id: 'L', path: 'modules/情绪感知层.md', label: '情绪感知层', lines: ['情绪', '感知层'], x: 1012, y: 410, r: 32, aux: true },
+    { id: 'M', path: 'modules/session-state.md', label: 'session-state', lines: ['session', 'state'], x: 762, y: 628, r: 30, aux: true, small: true },
+  ];
+
+  const MAP_EDGES = [
+    ['A', 'B', '根源追溯'], ['A', 'C', '具体表现'], ['A', 'D', '行动工具'], ['B', 'C', ''],
+    ['C', 'E', '日常积累'], ['D', 'E', ''], ['F', 'G', '反映 / 补充'], ['F', 'C', '驱动或冲突'],
+    ['H', 'A', '填充'], ['H', 'B', '关键关系'], ['H', 'N', '重要关系'], ['B', 'N', '家人'],
+    ['N', 'A', '在关系里的反应模式'], ['I', 'A', '回答后更新'], ['I', 'F', ''], ['I', 'H', ''],
+    ['J', 'A', '外在表现'], ['K', 'A', '通用诊断入口'], ['K', 'D', '异常场景转向'], ['K', 'E', '记录输出'],
+    ['L', 'A', '调节回应策略'], ['M', 'E', '跨会话恢复'],
+  ];
+
+  function edgePath(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const sign = ((a.id.charCodeAt(0) + b.id.charCodeAt(0)) % 2) ? 1 : -1;
+    const curve = 16 * sign;
+    const cx = (a.x + b.x) / 2 + (-dy / len) * curve;
+    const cy = (a.y + b.y) / 2 + (dx / len) * curve;
+    return `M ${a.x} ${a.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x} ${b.y}`;
+  }
+
+  function renderMap(view) {
+    const ov = state.overview;
+    const existing = new Set();
+    for (const g of ov.groups) for (const m of g.modules) if (m.exists !== false) existing.add(m.path);
+
+    const nodes = MAP_NODES.filter((n) => existing.has(n.path));
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const edges = MAP_EDGES.filter(([a, b]) => nodeById.has(a) && nodeById.has(b));
+
+    const edgesSvg = edges.map(([a, b, label]) => {
+      const na = nodeById.get(a);
+      const nb = nodeById.get(b);
+      const aux = na.aux || nb.aux;
+      return `<path class="edge${aux ? ' aux' : ''}" d="${edgePath(na, nb)}"><title>${esc(na.label)} → ${esc(nb.label)}${label ? '：' + esc(label) : ''}</title></path>`;
+    }).join('');
+
+    const nodesSvg = nodes.map((n) => {
+      const lineH = n.lines.length > 1 ? 16 : 0;
+      const texts = n.lines.map((ln, k) => {
+        const y = (k - (n.lines.length - 1) / 2) * lineH + 4.5;
+        return `<text x="0" y="${y}" text-anchor="middle"${n.small ? ' style="font-size:10.5px"' : ''}>${esc(ln)}</text>`;
+      }).join('');
+      return `<g class="map-node${n.core ? ' core' : ''}${n.aux ? ' aux' : ''}" data-path="${esc(n.path)}" transform="translate(${n.x},${n.y})" tabindex="0" role="link" aria-label="${esc(n.label)}">
+        <circle r="${n.r}"></circle>${texts}<title>${esc(n.label)} · 点开查看</title>
+      </g>`;
+    }).join('');
+
+    view.innerHTML = `
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">MAP · 认知地图</div>
+          <h1>认知地图</h1>
+          <p class="page-sub">它们不是散装笔记，是一张网。点一个节点，打开对应档案。</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="map-new-btn">＋ 记一笔</button>
+      </header>
+      <section class="card map-card">
+        <div class="map-scroll">
+          <svg viewBox="0 0 1100 700" role="img" aria-label="自我认知档案模块关系图">
+            ${edgesSvg}
+            ${nodesSvg}
+          </svg>
+        </div>
+        <div class="map-legend">
+          <span><i class="legend-dot core"></i>核心</span>
+          <span><i class="legend-dot"></i>档案模块</span>
+          <span>实线：主要关联 · 虚线：辅助</span>
+        </div>
+      </section>
+      <section class="section">
+        <div class="section-head"><h2>全部模块</h2><span class="muted">点开查看</span></div>
+        ${moduleGroupsHtml(ov.groups)}
+      </section>
+    `;
+    $('#map-new-btn').addEventListener('click', focusComposer);
+    $$('.map-node').forEach((g) => {
+      const open = () => go(routeForPath(g.dataset.path));
+      g.addEventListener('click', open);
+      g.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+    });
+  }
+
+  // ── 搜索 ──────────────────────────────────────────────────────────────
+
+  function hl(text, q) {
+    if (!q) return esc(text);
+    const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+    return String(text).split(re).map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part))).join('');
+  }
+
+  async function renderSearch(view, q) {
+    const input = $('#search-input');
+    if (input && input.value !== q) input.value = q;
+    if (!q.trim()) {
+      view.innerHTML = `
+        <header class="page-head"><div>
+          <div class="eyebrow">SEARCH</div><h1>搜索</h1>
+          <p class="page-sub">在左边输入关键词，搜日记和所有模块。</p>
+        </div></header>
+        <p class="empty-note">比如：想确认自己在什么时候提过某个人、某件事。</p>`;
+      return;
+    }
+    view.innerHTML = `<header class="page-head"><div>
+        <div class="eyebrow">SEARCH</div><h1>搜索</h1>
+        <p class="page-sub">正在找「${esc(q)}」…</p>
+      </div></header>`;
+    const data = await fetchJSON('/api/search?q=' + encodeURIComponent(q));
+    const results = data.results || [];
+    view.innerHTML = `
+      <header class="page-head"><div>
+        <div class="eyebrow">SEARCH</div><h1>搜索</h1>
+        <p class="page-sub">「${esc(q)}」找到 ${results.length} 份档案</p>
+      </div></header>
+      ${results.length ? `<div class="search-results">${results.map((r) => `<a class="search-hit" href="${routeForPath(r.path)}">
+          <span class="search-hit-title">${esc(r.title)}</span><span class="search-hit-path">${esc(r.path)}</span>
+          ${r.hits.map((h) => `<p class="search-hit-line">${hl(h.text, q)}</p>`).join('')}
+        </a>`).join('')}</div>` : `<div class="panel empty-note" style="padding:24px">没有找到。换个词试试？</div>`}
+    `;
+  }
+
+  // ── 错误状态 ──────────────────────────────────────────────────────────
+
+  function errorState(msg) {
+    return `<div class="error-card">
+      <h2>出了点问题</h2>
+      <p>${esc(msg)}</p>
+      <p>如果是本地服务没开：在 skill 目录运行 <code>python scripts/serve_web.py --open</code>，再刷新这一页。</p>
+    </div>`;
+  }
+
+  // ── 主渲染 ────────────────────────────────────────────────────────────
+
+  async function render() {
+    const route = parseHash();
+    const view = $('#view');
+    updateNav(route);
+    try {
+      state.overview = await fetchJSON('/api/overview');
+    } catch (e) {
+      view.innerHTML = errorState(e.message);
+      return;
+    }
+    renderSidebar();
+    try {
+      if (route.name === 'home') renderHome(view);
+      else if (route.name === 'map') renderMap(view);
+      else if (route.name === 'diary') renderDiary(view);
+      else if (route.name === 'diaryDetail') renderDiary(view, route.date);
+      else if (route.name === 'doc') await renderDoc(view, route.path);
+      else if (route.name === 'search') await renderSearch(view, route.q);
+    } catch (e) {
+      view.innerHTML = errorState(e.message);
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function bindStatic() {
+    $('#new-entry-btn').addEventListener('click', focusComposer);
+    const input = $('#search-input');
+    const runSearch = () => {
+      const q = input.value.trim();
+      const target = q ? '#/search?q=' + encodeURIComponent(q) : '#/search';
+      if (location.hash !== target) go(target);
+      else render();
+    };
+    input.addEventListener('input', () => {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(runSearch, 220);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(state.searchTimer); runSearch(); }
+    });
+    window.addEventListener('hashchange', render);
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    bindStatic();
+    await render();
+  });
+})();

@@ -12,6 +12,8 @@ user-invocable: true
 
 **核心用途**：记录。你主动调用这个 skill 的时候，就是要记录当下。
 
+> 🌐 可视化 / 网页记录：`python scripts/serve_web.py --open`（本地打开：看全部档案 + 把原话记进 diary）
+
 ---
 
 ## 🚀 首次使用（首次判断：`diary/` 下没有 `YYYY-MM-DD.md` 文件，就是首次）
