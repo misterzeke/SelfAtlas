@@ -395,12 +395,21 @@ def register_diary(readme: Path, date: str, title: str) -> None:
     nxt = re.search(r"^##\s+", text[start:], re.M)
     end = start + nxt.start() if nxt else len(text)
     seg = text[start:end]
-    bullets = [ln.strip() for ln in seg.splitlines() if ln.strip().startswith("- [")]
-    safe_title = (title or "").replace("[", "（").replace("]", "）")
-    bullets.append(f"- [{date}]({date}.md) · {safe_title}".rstrip(" ·"))
-    new_seg = "\n\n" + "\n".join(bullets) + "\n"
-    if end < len(text):
-        new_seg += "\n"
+    safe_title = (title or "").replace("|", "／").replace("[", "（").replace("]", "）")
+    if any(ln.strip().startswith("|") for ln in seg.splitlines()):
+        # 兼容表格型的文件列表（如 chaochao 旧档案）
+        seg_lines = seg.splitlines()
+        last_tbl = max(i for i, ln in enumerate(seg_lines) if ln.strip().startswith("|"))
+        seg_lines.insert(last_tbl + 1, f"| {date} | {safe_title} | ✅ |")
+        new_seg = "\n".join(seg_lines)
+        if not new_seg.endswith("\n"):
+            new_seg += "\n"
+    else:
+        bullets = [ln.strip() for ln in seg.splitlines() if ln.strip().startswith("- [")]
+        bullets.append(f"- [{date}]({date}.md) · {safe_title}".rstrip(" ·"))
+        new_seg = "\n\n" + "\n".join(bullets) + "\n"
+        if end < len(text):
+            new_seg += "\n"
     write_text_atomic(readme, text[:start] + new_seg + text[end:])
 
 
