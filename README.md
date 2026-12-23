@@ -82,7 +82,7 @@ know-myself/
 │   └── serve_web.py         # 本地网页服务（查看档案 + 网页记原话）
 ├── web/
 │   ├── index.html           # 单页应用
-│   ├── styles.css           # 配色：cloud-dancer（云上舞白）
+│   ├── styles.css           # 设计：维度色谱（多巴胺多色 × 纸本编辑）
 │   └── app.js
 ├── diary/
 │   ├── README.md            # 日记规范

@@ -76,6 +76,34 @@
     return set;
   }
 
+  // ── 维度色谱：每个分组一个颜色 ────────────────────────────────────────
+
+  const GROUP_COLORS = [
+    { key: '基础认知', color: '#3A86FF' },
+    { key: '成长工具', color: '#2EC4B6' },
+    { key: '人格维度', color: '#FF5E5B' },
+    { key: '正在探索', color: '#FF6FB5' },
+  ];
+
+  function colorForGroup(name) {
+    const hit = GROUP_COLORS.find((g) => String(name || '').includes(g.key));
+    return hit ? hit.color : '#111111';
+  }
+
+  function groupInfoForPath(path) {
+    const ov = state.overview;
+    if (ov) {
+      for (const g of ov.groups) {
+        if (g.modules.some((m) => m.path === path)) {
+          return { group: g.name, color: colorForGroup(g.name) };
+        }
+      }
+    }
+    return { group: '档案', color: '#111111' };
+  }
+
+  function colorForPath(path) { return groupInfoForPath(path).color; }
+
   // ── Markdown 渲染（够用就好的离线渲染器）─────────────────────────────
 
   function inline(text, basePath) {
@@ -290,22 +318,11 @@
     }
   }
 
-  // ── 侧边栏 ────────────────────────────────────────────────────────────
+  // ── 顶部导航 / 目录抽屉 ───────────────────────────────────────────────
 
-  function renderSidebar() {
+  function renderChrome() {
     const ov = state.overview;
-    const el = $('#side-modules');
-    if (!ov || !el) return;
-    const groups = ov.groups.map((g) => {
-      const mods = g.modules.filter((m) => m.exists !== false && m.path.startsWith('modules/'));
-      if (!mods.length) return '';
-      return `<div class="side-group">
-        <div class="side-group-name">${esc(g.name)}</div>
-        ${mods.map((m) => `<a class="side-link" href="${routeForPath(m.path)}" data-path="${esc(m.path)}">${esc(m.title)}</a>`).join('')}
-      </div>`;
-    }).join('');
-    el.innerHTML = groups;
-
+    if (!ov) return;
     const badge = $('#nav-pending');
     if (badge) {
       const n = (ov.pending && ov.pending.total) || 0;
@@ -313,25 +330,66 @@
       badge.textContent = n;
     }
 
-    const foot = $('#side-foot');
+    const el = $('#toc-list');
+    if (el) {
+      const parts = ov.groups.map((g) => {
+        const mods = g.modules.filter((m) => m.exists !== false && m.path.startsWith('modules/'));
+        if (!mods.length) return '';
+        const gc = colorForGroup(g.name);
+        return `<div class="toc-group">
+          <div class="toc-group-name"><span class="toc-dot" style="background:${gc}"></span>${esc(g.name)}</div>
+          ${mods.map((m) => `<a class="toc-item" href="${routeForPath(m.path)}" data-path="${esc(m.path)}" style="--tc:${gc}">${esc(m.title)}</a>`).join('')}
+        </div>`;
+      });
+      parts.unshift(`<div class="toc-group">
+        <div class="toc-group-name">浏览</div>
+        <a class="toc-item" href="#/map">认知地图</a>
+        <a class="toc-item" href="#/diary">日记</a>
+      </div>`);
+      el.innerHTML = parts.join('');
+    }
+
+    const foot = $('#drawer-foot');
     if (foot) {
       const last = ov.stats.lastUpdated ? `最近更新 ${fmtDate(ov.stats.lastUpdated)}` : '还没有记录';
-      foot.innerHTML = `本地服务 · ${esc(ov.root)}<br>${ov.stats.days} 天日记 · ${last}`;
+      foot.innerHTML = `本地档案 · ${esc(ov.root)}<br>${ov.stats.days} 天日记 · ${last}`;
     }
     updateNav(parseHash());
   }
 
   function updateNav(route) {
-    $$('.nav a').forEach((a) => {
+    $$('.tab').forEach((a) => {
       const key = a.dataset.nav;
       const active = (key === 'home' && route.name === 'home')
         || (key === 'map' && route.name === 'map')
         || (key === 'diary' && (route.name === 'diary' || route.name === 'diaryDetail'));
       a.classList.toggle('active', active);
     });
-    $$('.side-link').forEach((a) => {
+    $$('.toc-item').forEach((a) => {
       a.classList.toggle('active', route.name === 'doc' && a.dataset.path === route.path);
     });
+  }
+
+  function openToc() {
+    const drawer = $('#toc-drawer');
+    const backdrop = $('#toc-backdrop');
+    if (!drawer) return;
+    backdrop.hidden = false;
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(() => backdrop.classList.add('show'));
+    document.body.classList.add('drawer-open');
+  }
+
+  function closeToc() {
+    const drawer = $('#toc-drawer');
+    const backdrop = $('#toc-backdrop');
+    if (!drawer || !drawer.classList.contains('open')) return;
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    backdrop.classList.remove('show');
+    document.body.classList.remove('drawer-open');
+    setTimeout(() => { if (!drawer.classList.contains('open')) backdrop.hidden = true; }, 240);
   }
 
   // ── 文件读取缓存 ──────────────────────────────────────────────────────
@@ -431,10 +489,11 @@
     return groups.map((g) => {
       const mods = g.modules.filter((m) => m.exists !== false && m.path !== 'diary/README.md');
       if (!mods.length) return '';
+      const gc = colorForGroup(g.name);
       return `<div class="group-block">
-        <div class="group-head"><h3>${esc(g.name)}</h3><span class="group-line"></span></div>
+        <div class="group-head"><span class="group-dot" style="background:${gc}"></span><h3>${esc(g.name)}</h3><span class="group-line"></span></div>
         <div class="module-grid">
-          ${mods.map((m) => `<a class="module-card" href="${routeForPath(m.path)}">
+          ${mods.map((m) => `<a class="module-card" href="${routeForPath(m.path)}" style="--gc:${gc}">
             <div class="module-card-top"><span class="module-title">${esc(m.title)}</span><span class="module-dot"></span></div>
             <p class="module-desc">${esc(m.desc || (m.when || ''))}</p>
             <div class="module-meta">${m.words ? `${m.words} 字` : '空模板'}${m.updatedAt ? ` · ${fmtDate(m.updatedAt)}` : ''}</div>
@@ -639,19 +698,25 @@
     view.innerHTML = '<div class="loading">正在打开档案…</div>';
     const f = await getFile(path);
     const body = f.content.replace(/^#\s+.*\n?/, '');
+    const info = groupInfoForPath(path);
     view.innerHTML = `
-      <header class="page-head doc-head">
-        <div>
-          <a class="back-link" href="#/map">← 认知地图</a>
-          <h1>${esc(f.title)}</h1>
-          <div class="doc-meta"><code>${esc(f.path)}</code><span>${f.words} 字</span><span>更新于 ${fmtDateTime(f.updatedAt)}</span></div>
-        </div>
-      </header>
-      <article class="card doc">${mdToHtml(body, f.path)}</article>
-      <footer class="doc-foot">
-        <button type="button" class="btn btn-ghost" id="doc-record-btn">＋ 记一笔</button>
-        <a class="btn btn-ghost" href="#/diary">看日记</a>
-      </footer>
+      <div class="doc-page" style="--gc:${info.color}">
+        <header class="page-head doc-head">
+          <div>
+            <div class="crumbs">
+              <a href="#/map">认知地图</a><span>/</span>
+              <span class="crumb-cat"><i class="crumb-dot"></i>${esc(info.group)}</span>
+            </div>
+            <h1>${esc(f.title)}</h1>
+            <div class="doc-meta"><code>${esc(f.path)}</code><span>${f.words} 字</span><span>更新于 ${fmtDateTime(f.updatedAt)}</span></div>
+          </div>
+        </header>
+        <article class="card doc">${mdToHtml(body, f.path)}</article>
+        <footer class="doc-foot">
+          <button type="button" class="btn btn-ghost" id="doc-record-btn">＋ 记一笔</button>
+          <a class="btn btn-ghost" href="#/diary">看日记</a>
+        </footer>
+      </div>
     `;
     const btn = $('#doc-record-btn');
     if (btn) btn.addEventListener('click', focusComposer);
@@ -714,14 +779,20 @@
 
     const nodesSvg = nodes.map((n) => {
       const lineH = n.lines.length > 1 ? 16 : 0;
+      const gc = n.core ? '#FFC845' : colorForPath(n.path);
       const texts = n.lines.map((ln, k) => {
         const y = (k - (n.lines.length - 1) / 2) * lineH + 4.5;
         return `<text x="0" y="${y}" text-anchor="middle"${n.small ? ' style="font-size:10.5px"' : ''}>${esc(ln)}</text>`;
       }).join('');
-      return `<g class="map-node${n.core ? ' core' : ''}${n.aux ? ' aux' : ''}" data-path="${esc(n.path)}" transform="translate(${n.x},${n.y})" tabindex="0" role="link" aria-label="${esc(n.label)}">
+      return `<g class="map-node${n.core ? ' core' : ''}${n.aux ? ' aux' : ''}" data-path="${esc(n.path)}" transform="translate(${n.x},${n.y})" tabindex="0" role="link" aria-label="${esc(n.label)}" style="--node-c:${gc}">
         <circle r="${n.r}"></circle>${texts}<title>${esc(n.label)} · 点开查看</title>
       </g>`;
     }).join('');
+
+    const legendGroups = ov.groups
+      .filter((g) => g.modules.some((m) => m.exists !== false && m.path.startsWith('modules/')))
+      .map((g) => `<span><i class="legend-dot" style="background:${colorForGroup(g.name)}"></i>${esc(g.name)}</span>`)
+      .join('');
 
     view.innerHTML = `
       <header class="page-head">
@@ -740,9 +811,9 @@
           </svg>
         </div>
         <div class="map-legend">
-          <span><i class="legend-dot core"></i>核心</span>
-          <span><i class="legend-dot"></i>档案模块</span>
-          <span>实线：主要关联 · 虚线：辅助</span>
+          <span><i class="legend-dot" style="background:#111111;box-shadow:0 0 0 2px #FFC845"></i>核心</span>
+          ${legendGroups}
+          <span class="legend-sep">实线 主要关联 · 虚线 辅助</span>
         </div>
       </section>
       <section class="section">
@@ -769,33 +840,58 @@
   }
 
   async function renderSearch(view, q) {
-    const input = $('#search-input');
-    if (input && input.value !== q) input.value = q;
-    if (!q.trim()) {
-      view.innerHTML = `
-        <header class="page-head"><div>
-          <div class="eyebrow">SEARCH</div><h1>搜索</h1>
-          <p class="page-sub">在左边输入关键词，搜日记和所有模块。</p>
-        </div></header>
-        <p class="empty-note">比如：想确认自己在什么时候提过某个人、某件事。</p>`;
-      return;
-    }
-    view.innerHTML = `<header class="page-head"><div>
-        <div class="eyebrow">SEARCH</div><h1>搜索</h1>
-        <p class="page-sub">正在找「${esc(q)}」…</p>
-      </div></header>`;
-    const data = await fetchJSON('/api/search?q=' + encodeURIComponent(q));
-    const results = data.results || [];
     view.innerHTML = `
       <header class="page-head"><div>
-        <div class="eyebrow">SEARCH</div><h1>搜索</h1>
-        <p class="page-sub">「${esc(q)}」找到 ${results.length} 份档案</p>
+        <div class="eyebrow">SEARCH</div>
+        <h1>搜索</h1>
+        <p class="page-sub">在日记和所有模块里找一句话、一个人、一件事。</p>
       </div></header>
-      ${results.length ? `<div class="search-results">${results.map((r) => `<a class="search-hit" href="${routeForPath(r.path)}">
-          <span class="search-hit-title">${esc(r.title)}</span><span class="search-hit-path">${esc(r.path)}</span>
-          ${r.hits.map((h) => `<p class="search-hit-line">${hl(h.text, q)}</p>`).join('')}
-        </a>`).join('')}</div>` : `<div class="panel empty-note" style="padding:24px">没有找到。换个词试试？</div>`}
+      <div class="search-bar">
+        <span class="search-ico" aria-hidden="true">⌕</span>
+        <input id="search-page-input" type="search" placeholder="输入关键词…" autocomplete="off" aria-label="搜索档案">
+      </div>
+      <div id="search-results"></div>
     `;
+    const input = $('#search-page-input');
+    const resultsEl = $('#search-results');
+    input.value = q || '';
+
+    const draw = async (term) => {
+      const qq = String(term || '').trim();
+      if (!qq) {
+        resultsEl.innerHTML = `<p class="empty-note">比如：想确认自己在什么时候提过某个人、某件事。</p>`;
+        return;
+      }
+      resultsEl.innerHTML = `<p class="loading">正在找「${esc(qq)}」…</p>`;
+      try {
+        const data = await fetchJSON('/api/search?q=' + encodeURIComponent(qq));
+        const results = data.results || [];
+        resultsEl.innerHTML = `<p class="search-count">「${esc(qq)}」找到 ${results.length} 份档案</p>` + (results.length
+          ? `<div class="search-results">${results.map((r) => `<a class="search-hit" href="${routeForPath(r.path)}">
+              <span class="search-hit-title">${esc(r.title)}</span><span class="search-hit-path">${esc(r.path)}</span>
+              ${r.hits.map((h) => `<p class="search-hit-line">${hl(h.text, qq)}</p>`).join('')}
+            </a>`).join('')}</div>`
+          : `<div class="panel empty-note" style="padding:24px">没有找到。换个词试试？</div>`);
+      } catch (e) {
+        resultsEl.innerHTML = `<p class="empty-note">搜不了：${esc(e.message)}</p>`;
+      }
+    };
+
+    draw(q || '');
+    clearTimeout(state.searchTimer);
+    input.addEventListener('input', () => {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(() => {
+        const qq = input.value.trim();
+        const target = qq ? '#/search?q=' + encodeURIComponent(qq) : '#/search';
+        if (location.hash !== target) history.replaceState(null, '', target);
+        draw(qq);
+      }, 220);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(state.searchTimer); draw(input.value); }
+    });
+    if (!q) setTimeout(() => input.focus(), 30);
   }
 
   // ── 错误状态 ──────────────────────────────────────────────────────────
@@ -813,6 +909,7 @@
   async function render() {
     const route = parseHash();
     const view = $('#view');
+    closeToc();
     updateNav(route);
     try {
       state.overview = await fetchJSON('/api/overview');
@@ -820,7 +917,7 @@
       view.innerHTML = errorState(e.message);
       return;
     }
-    renderSidebar();
+    renderChrome();
     try {
       if (route.name === 'home') renderHome(view);
       else if (route.name === 'map') renderMap(view);
@@ -834,21 +931,30 @@
     window.scrollTo(0, 0);
   }
 
+  function openSearch() {
+    if (parseHash().name === 'search') {
+      const i = $('#search-page-input');
+      if (i) i.focus();
+    } else {
+      go('#/search');
+    }
+  }
+
   function bindStatic() {
     $('#new-entry-btn').addEventListener('click', focusComposer);
-    const input = $('#search-input');
-    const runSearch = () => {
-      const q = input.value.trim();
-      const target = q ? '#/search?q=' + encodeURIComponent(q) : '#/search';
-      if (location.hash !== target) go(target);
-      else render();
-    };
-    input.addEventListener('input', () => {
-      clearTimeout(state.searchTimer);
-      state.searchTimer = setTimeout(runSearch, 220);
+    $('#search-btn').addEventListener('click', openSearch);
+    $('#toc-btn').addEventListener('click', openToc);
+    $('#toc-close').addEventListener('click', closeToc);
+    $('#toc-backdrop').addEventListener('click', closeToc);
+    $('#toc-drawer').addEventListener('click', (e) => {
+      if (e.target.closest('a')) closeToc();
     });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(state.searchTimer); runSearch(); }
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openSearch();
+      }
+      if (e.key === 'Escape') closeToc();
     });
     window.addEventListener('hashchange', render);
   }
