@@ -211,6 +211,7 @@
   function mdToHtml(src, basePath, ctx) {
     if (!ctx) ctx = { codes: [] };
     src = String(src || '').replace(/\r\n?/g, '\n');
+    src = src.replace(/<!--[\s\S]*?-->/g, '');
     src = src.replace(/```([\w-]*)\n([\s\S]*?)```/g, (m, lang, code) => {
       ctx.codes.push({ lang, code });
       return `\n@@CODE${ctx.codes.length - 1}@@\n`;

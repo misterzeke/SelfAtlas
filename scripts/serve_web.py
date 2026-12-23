@@ -198,10 +198,14 @@ def module_meta(root: Path, rel: str) -> dict | None:
 
 
 MARK_RE = re.compile(r"已整理|分析见")
+WEB_NEW_MARK = "<!-- km:web:new -->"
 
 
 def find_pending_blocks(text: str) -> list[dict]:
-    """找出还没有挂「📎 已整理」标记的原话块（连续 > 开头的一段）。"""
+    """找出网页记进来、还没挂「📎 已整理」的原话块。
+
+    只认带隐藏标记 <!-- km:web:new --> 的原话块——旧日记（没有这个标记）不算待整理。
+    """
     lines = text.replace("\r\n", "\n").split("\n")
     n = len(lines)
     i = 0
@@ -217,14 +221,19 @@ def find_pending_blocks(text: str) -> list[dict]:
             if q:
                 buf.append(q)
             i += 1
+        has_new = False
+        has_done = False
         j = i
-        while j < n and not lines[j].strip():
+        while j < n:
+            s = lines[j].strip()
+            if s.startswith(">") or s.startswith("#"):
+                break
+            if WEB_NEW_MARK in s:
+                has_new = True
+            if s.startswith("📎") or MARK_RE.search(s):
+                has_done = True
             j += 1
-        marked = False
-        if j < n:
-            nxt = lines[j].strip()
-            marked = nxt.startswith("📎") or (bool(MARK_RE.search(nxt)) and not nxt.startswith(">"))
-        if not marked and buf:
+        if has_new and not has_done and buf:
             ex = " ".join(buf)
             out.append({"line": start + 1, "excerpt": (ex[:90] + "…") if len(ex) > 90 else ex})
     return out
@@ -393,7 +402,7 @@ def add_diary(root: Path, payload: dict) -> dict:
             f"- **地点**：{place or '待填'}\n"
             f"- **天气**：{weather or '待填'}\n"
             f"- **情绪**：{mood or '待填'}\n\n"
-            f"---\n\n{quote}\n"
+            f"---\n\n{quote}\n\n{WEB_NEW_MARK}\n"
         )
     else:
         content = read_text(path).replace("\r\n", "\n")
@@ -406,7 +415,7 @@ def add_diary(root: Path, payload: dict) -> dict:
                 return m.group(1) + val
 
             content = pat.sub(_fill, content, count=1)
-        content = content.rstrip("\n") + "\n\n" + quote + "\n"
+        content = content.rstrip("\n") + "\n\n" + quote + "\n\n" + WEB_NEW_MARK + "\n"
 
     write_text_atomic(path, content)
     register_diary(ddir / "README.md", date, title)
