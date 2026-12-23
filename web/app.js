@@ -306,6 +306,13 @@
     }).join('');
     el.innerHTML = groups;
 
+    const badge = $('#nav-pending');
+    if (badge) {
+      const n = (ov.pending && ov.pending.total) || 0;
+      badge.hidden = !n;
+      badge.textContent = n;
+    }
+
     const foot = $('#side-foot');
     if (foot) {
       const last = ov.stats.lastUpdated ? `最近更新 ${fmtDate(ov.stats.lastUpdated)}` : '还没有记录';
@@ -447,6 +454,48 @@
     </a>`).join('');
   }
 
+  function pendingInstruction() {
+    return '用 know-myself 整理待整理的原话（diary 里还没挂 📎 已整理 的）';
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); resolve(); } catch (e) { reject(e); }
+      ta.remove();
+    });
+  }
+
+  function bindCopyPending(btn) {
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      try {
+        await copyText(pendingInstruction());
+        toast('已复制 · 去 Claude Code / WorkBuddy 里粘贴发送');
+      } catch (e) {
+        toast('复制失败，手动说一句「接着上次的」也行', true);
+      }
+    });
+  }
+
+  function pendingBannerHtml(ov) {
+    const n = (ov.pending && ov.pending.total) || 0;
+    if (!n) return '';
+    return `<section class="card pending-banner">
+      <div class="pending-copy">
+        <strong>有 ${n} 条新记的原话还没整理</strong>
+        <p>回到 Claude 对话或 WorkBuddy，说一句「接着上次的」（或粘贴整理指令），我会自动分析并分发到对应模块。</p>
+      </div>
+      <button type="button" class="btn btn-primary" data-copy-pending>复制整理指令</button>
+    </section>`;
+  }
+
   function renderHome(view) {
     const ov = state.overview;
     const h = new Date().getHours();
@@ -463,6 +512,8 @@
           : '这是你的自我认知档案，现在还空着。不用填表——说一件今天的事、一段回忆、一个念头就好。'}</p>
       </section>
 
+      ${pendingBannerHtml(ov)}
+
       <section class="card composer-card">${composerHtml()}</section>
 
       <section class="home-grid">
@@ -474,7 +525,7 @@
           <h2>怎么用</h2>
           <ul class="tip-list">
             <li><span class="tip-num">1</span><span>在这里记一笔：原话直接写进 <strong>diary/YYYY-MM-DD.md</strong></span></li>
-            <li><span class="tip-num">2</span><span>想分析：回到 Claude 对话里说「帮我整理今天记的」，我来分析并分发到对应模块</span></li>
+            <li><span class="tip-num">2</span><span>想分析：回到 Claude Code / WorkBuddy 说「接着上次的」——启动检查会自动整理待整理的原话</span></li>
             <li><span class="tip-num">3</span><span>想看：点开「认知地图」里的模块，或去「日记」回看原话</span></li>
           </ul>
           <p class="tip-foot">所有数据只存在你本机的 Markdown 文件里。</p>
@@ -490,12 +541,14 @@
       </section>
     `;
     bindComposer();
+    bindCopyPending($('[data-copy-pending]'));
   }
 
   // ── 日记 ──────────────────────────────────────────────────────────────
 
   function diaryCardHtml(d) {
     const chips = [];
+    if (d.pending > 0) chips.push(`<span class="chip chip-pending">待整理 ×${d.pending}</span>`);
     if (d.place && d.place !== '待填') chips.push(`<span class="chip"><i>地点</i>${esc(d.place)}</span>`);
     if (d.weather && d.weather !== '待填') chips.push(`<span class="chip"><i>天气</i>${esc(d.weather)}</span>`);
     if (d.mood && d.mood !== '待填') chips.push(`<span class="chip"><i>情绪</i>${esc(d.mood)}</span>`);
@@ -551,20 +604,23 @@
   function renderDiary(view, expandDate) {
     const ov = state.overview;
     const items = ov.diary;
+    const pendingTotal = (ov.pending && ov.pending.total) || 0;
     view.innerHTML = `
       <header class="page-head">
         <div>
           <div class="eyebrow">DIARY · 原话库</div>
           <h1>日记</h1>
-          <p class="page-sub">以时间为单位的原话库 · 共 ${items.length} 天</p>
+          <p class="page-sub">以时间为单位的原话库 · 共 ${items.length} 天${pendingTotal ? ` · 待整理 ${pendingTotal} 条` : ''}</p>
         </div>
         <button type="button" class="btn btn-primary" id="new-btn">＋ 记一笔</button>
       </header>
+      ${pendingBannerHtml(ov)}
       ${items.length
         ? `<div class="diary-list">${items.map(diaryCardHtml).join('')}</div>`
         : `<div class="panel empty-note" style="padding:28px 24px">还没有日记。点「＋ 记一笔」写下第一段原话吧。</div>`}
     `;
     $('#new-btn').addEventListener('click', focusComposer);
+    bindCopyPending($('[data-copy-pending]'));
     $$('.diary-card').forEach((card) => {
       $('.diary-head', card).addEventListener('click', () => toggleDiaryCard(card));
     });

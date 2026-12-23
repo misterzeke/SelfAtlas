@@ -137,6 +137,32 @@ button, input, textarea { font: inherit; color: inherit; }
 .nav a.active { background: var(--cloud); color: var(--bean); font-weight: 600; box-shadow: 0 1px 0 rgba(64, 49, 47, .05); }
 .nav-ico { width: 16px; text-align: center; color: var(--ink-3); font-size: 13px; }
 .nav a.active .nav-ico { color: var(--bean); }
+.nav-badge {
+  margin-left: auto;
+  background: var(--bean);
+  color: var(--cloud);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.65;
+  padding: 0 7px;
+  border-radius: 999px;
+}
+
+/* ── 待整理提示条 ─────────────────────────────────────────────── */
+
+.pending-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  border-color: rgba(158, 182, 184, .75);
+  background: linear-gradient(rgba(158, 182, 184, .14), rgba(158, 182, 184, .14)), var(--cloud);
+}
+.pending-copy strong { display: block; font-size: 14.5px; color: var(--bean); }
+.pending-copy p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.65; }
 
 .search-box {
   position: relative;
@@ -476,6 +502,7 @@ button, input, textarea { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .chip i { font-style: normal; color: var(--ink-3); font-size: 11px; }
+.chip-pending { background: rgba(158, 182, 184, .34); color: var(--bean); font-weight: 600; }
 
 .diary-excerpt { margin: 10px 0 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.75; }
 .chev { display: inline-block; margin-top: 8px; font-size: 12px; color: var(--ink-3); }

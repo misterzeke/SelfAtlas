@@ -197,6 +197,39 @@ def module_meta(root: Path, rel: str) -> dict | None:
 # ── 日记解析 / 写入 ────────────────────────────────────────────────────────
 
 
+MARK_RE = re.compile(r"已整理|分析见")
+
+
+def find_pending_blocks(text: str) -> list[dict]:
+    """找出还没有挂「📎 已整理」标记的原话块（连续 > 开头的一段）。"""
+    lines = text.replace("\r\n", "\n").split("\n")
+    n = len(lines)
+    i = 0
+    out: list[dict] = []
+    while i < n:
+        if not lines[i].strip().startswith(">"):
+            i += 1
+            continue
+        start = i
+        buf = []
+        while i < n and lines[i].strip().startswith(">"):
+            q = re.sub(r"^\s*>\s?", "", lines[i]).strip()
+            if q:
+                buf.append(q)
+            i += 1
+        j = i
+        while j < n and not lines[j].strip():
+            j += 1
+        marked = False
+        if j < n:
+            nxt = lines[j].strip()
+            marked = nxt.startswith("📎") or (bool(MARK_RE.search(nxt)) and not nxt.startswith(">"))
+        if not marked and buf:
+            ex = " ".join(buf)
+            out.append({"line": start + 1, "excerpt": (ex[:90] + "…") if len(ex) > 90 else ex})
+    return out
+
+
 def parse_diary_file(p: Path) -> dict:
     text = read_text(p)
     date = p.stem
@@ -224,6 +257,7 @@ def parse_diary_file(p: Path) -> dict:
         if q and not in_q:
             blocks += 1
         in_q = q
+    pending = find_pending_blocks(text)
     return {
         "date": date,
         "title": title or "（未命名）",
@@ -233,6 +267,8 @@ def parse_diary_file(p: Path) -> dict:
         "mood": snap["情绪"],
         "excerpt": excerpt,
         "entries": blocks,
+        "pending": len(pending),
+        "pendingExcerpts": [x["excerpt"] for x in pending[:3]],
         "updatedAt": iso_mtime(p),
         "words": count_words(text),
     }
@@ -291,11 +327,13 @@ def build_overview(root: Path) -> dict:
         total_words += d.get("words", 0)
         latest = max(latest, d["updatedAt"])
 
+    pending_by_date = {d["date"]: d["pending"] for d in diaries if d.get("pending")}
     return {
         "name": "认识我自己",
         "root": root.name,
         "groups": groups,
         "diary": diaries,
+        "pending": {"total": sum(pending_by_date.values()), "byDate": pending_by_date},
         "stats": {
             "days": len(diaries),
             "modules": n_mod,
