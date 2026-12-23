@@ -1,4 +1,6 @@
-# 认识我自己 (know-myself)
+<p align="center"><img src="web/logo.png" width="96" height="96" alt="SelfAtlas"></p>
+
+# SelfAtlas · 认识我自己
 
 > 一个 Claude Code Skill：把你说过的话、经历的事、发现的模式，整理成一份只属于你的自我认知地图。
 
@@ -15,12 +17,12 @@
 
 ## 怎么用
 
-> ⚠️ **先复制成你自己的一份再用**：`cp -r know-myself ~/.claude/skills/know-myself`（或复制到项目里的 `.claude/skills/`）。**别在下载/克隆的原件里写个人内容**——原件是模板，你的日记和档案写在你自己的副本里。
+> ⚠️ **先复制成你自己的一份再用**：`cp -r SelfAtlas ~/.claude/skills/self-atlas`（或复制到项目里的 `.claude/skills/`）。**别在下载/克隆的原件里写个人内容**——原件是模板，你的日记和档案写在你自己的副本里。
 
-1. 把**复制后的** `know-myself/` 文件夹放到：
-   - 只在当前项目用 → `<你的项目>/.claude/skills/know-myself/`
-   - 所有项目都能用 → `~/.claude/skills/know-myself/`
-2. 打开 Claude Code，输入 `/know-myself`，或者说：
+1. 把**复制后的** `self-atlas/` 文件夹放到：
+   - 只在当前项目用 → `<你的项目>/.claude/skills/self-atlas/`
+   - 所有项目都能用 → `~/.claude/skills/self-atlas/`
+2. 打开 Claude Code，输入 `/self-atlas`，或者说：
    - "记一下我自己"
    - "记我自己"
    - "自我认知地图"
@@ -35,7 +37,7 @@
 **首次调用大概长这样：**
 
 ```
-你：/know-myself
+你：/self-atlas
 我：这是你的自我认知档案，现在还空着。想从哪条路开始？
     ① 说一件今天的事 / 一段回忆 / 一个念头（最推荐）
     ② 我从「核心问题清单」里挑一个最好回答的问题问你
@@ -77,7 +79,7 @@ python scripts/serve_web.py --open
 ## 目录结构
 
 ```
-know-myself/
+SelfAtlas/
 ├── SKILL.md                 # 入口：规则、索引、记录流程、分析方法
 ├── README.md
 ├── correction-log.md        # 修正记录（"记错了"的事）
@@ -88,7 +90,9 @@ know-myself/
 ├── web/
 │   ├── index.html           # 单页应用
 │   ├── styles.css           # 设计：液态多巴胺（多巴胺色块 × 毛玻璃 / 液态玻璃）
-│   └── app.js
+│   ├── app.js
+│   ├── logo.png             # SelfAtlas logo
+│   └── favicon.png
 ├── diary/
 │   ├── README.md            # 日记规范
 │   └── YYYY-MM-DD.md        # 每天一篇，你自己用了才会生成

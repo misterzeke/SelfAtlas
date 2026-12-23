@@ -101,7 +101,7 @@ weflow-cli setup --yes --non-interactive --with-voice
    - `--media` 对 HTML 导出不生效；要媒体请用 `md` 或 `json/txt/excel --media`
    - 产物：`<会话>.md` + `<talker>_assets/`（图片 / 文档 / 语音 WAV）
 3. 有语音时：先转写（Step 4），再把转写文字填进 md——weflow 的 md 导出只留 `[语音原音频](…)` 链接，会把转写文字冲掉；可在链接上方补一行 `[语音转写·机器 · 未校对] …`
-4. 放进 know-myself：
+4. 放进 SelfAtlas 档案：
    - 把导出目录放进 `imports/chats/YYYY-MM-DD_会话名/`
    - 在当天 `diary/YYYY-MM-DD.md` 加一条摘要/原话 + `📎 原件：[聊天记录](../imports/chats/...)`，带 `<!-- km:web:new -->`（或直接用网页「导入文件」拖入 md）
    - 刷新网页：待整理徽章 +1

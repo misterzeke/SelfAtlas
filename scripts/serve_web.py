@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""认识我自己 · 本地网页版
+"""SelfAtlas · 本地网页版
 
 用法：
     python scripts/serve_web.py              # 启动本地服务（默认 http://127.0.0.1:8765）
@@ -568,7 +568,7 @@ def build_overview(root: Path) -> dict:
 
     pending_by_date = {d["date"]: d["pending"] for d in diaries if d.get("pending")}
     return {
-        "name": "认识我自己",
+        "name": "SelfAtlas",
         "root": root.name,
         "groups": groups,
         "diary": diaries,
@@ -764,7 +764,7 @@ def snippet(line: str, q: str, width: int = 150) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "know-myself/1.0"
+    server_version = "SelfAtlas/1.0"
 
     @property
     def root(self) -> Path:
@@ -926,7 +926,7 @@ def pick_port(host: str, port: int, tries: int = 10) -> int:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="认识我自己 · 本地网页版")
+    ap = argparse.ArgumentParser(description="SelfAtlas · 本地网页版")
     ap.add_argument("--host", default="127.0.0.1", help="监听地址（默认只监听本机 127.0.0.1）")
     ap.add_argument("--port", type=int, default=8765, help="端口（默认 8765）")
     ap.add_argument("--root", default="", help="档案根目录（默认是 skill 根目录）")
@@ -935,7 +935,7 @@ def main() -> None:
 
     root = Path(args.root).expanduser().resolve() if args.root else Path(__file__).resolve().parent.parent
     if not (root / "SKILL.md").exists():
-        raise SystemExit(f"这里看起来不是 know-myself 的档案目录（没找到 SKILL.md）：{root}\n可以用 --root 指定目录。")
+        raise SystemExit(f"这里看起来不是 SelfAtlas 的档案目录（没找到 SKILL.md）：{root}\n可以用 --root 指定目录。")
     web = root / "web"
     if not (web / "index.html").exists():
         # --root 指向别的档案目录（比如旧 chaochao）时，复用本 skill 自带的网页
@@ -950,7 +950,7 @@ def main() -> None:
     srv.root = root  # type: ignore[attr-defined]
     srv.web = web  # type: ignore[attr-defined]
     url = f"http://{args.host}:{port}/"
-    print("🪞 认识我自己 · 本地网页")
+    print("🧭 SelfAtlas · 本地网页")
     print(f"   档案目录：{root}")
     print(f"   打开地址：{url}")
     print("   按 Ctrl+C 停止\n")

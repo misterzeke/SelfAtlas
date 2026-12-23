@@ -1,4 +1,4 @@
-/* 认识我自己 · 网页版
+/* SelfAtlas · 网页版
    设计方向：「液态多巴胺」——多巴胺色块 × 毛玻璃 / 液态玻璃
    多巴胺五色（color-reference-kit · dopamine）：
    珊瑚红 #FF5E5B · 明黄 #FFC845 · 薄荷青 #2EC4B6 · 电光蓝 #3A86FF · 玫粉 #FF6FB5
@@ -187,15 +187,15 @@ button, input, textarea { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 2px 6px 4px; }
 
 .brand-mark {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, .82);
-  border: 1px solid rgba(255, 255, 255, .95);
-  box-shadow: inset 0 1px 0 #fff, 0 8px 16px -10px rgba(22, 18, 15, .25);
-  display: grid;
-  place-items: center;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 8px 16px -10px rgba(22, 18, 15, .25);
+  display: block;
   flex: 0 0 auto;
+  object-fit: cover;
 }
 
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }

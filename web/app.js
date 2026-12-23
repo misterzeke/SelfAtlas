@@ -1,8 +1,8 @@
-/* 认识我自己 · 网页版前端（无框架、无外部依赖） */
+/* SelfAtlas · 网页版前端（无框架、无外部依赖） */
 (() => {
   'use strict';
 
-  const DRAFT_KEY = 'know-myself-draft-v1';
+  const DRAFT_KEY = 'self-atlas-draft-v1';
   const state = { overview: null, cache: new Map(), focusComposer: false, searchTimer: null };
 
   // ── 小工具 ────────────────────────────────────────────────────────────
@@ -565,7 +565,7 @@
   }
 
   function pendingInstruction() {
-    return '用 know-myself 整理待整理的原话（diary 里还没挂 📎 已整理 的）';
+    return '用 SelfAtlas 整理待整理的原话（diary 里还没挂 📎 已整理 的）';
   }
 
   function copyText(text) {
@@ -622,7 +622,7 @@
 
     view.innerHTML = `
       <section class="hero">
-        <div class="eyebrow">认识我自己 · ${esc(dateLine)}</div>
+        <div class="eyebrow">SelfAtlas · ${esc(dateLine)}</div>
         <h1>${greet}。</h1>
         <p class="hero-sub">${days
           ? `这是你的自我认知档案。已经记了 <strong>${days}</strong> 天，共 ${ov.stats.words.toLocaleString()} 字。`
@@ -1193,7 +1193,7 @@
 
   // ── 配色风格：多巴胺 / 莫兰迪 ─────────────────────────────────────────
 
-  const THEME_KEY = 'know-myself-theme';
+  const THEME_KEY = 'self-atlas-theme';
 
   function currentTheme() {
     try { return localStorage.getItem(THEME_KEY) === 'morandi' ? 'morandi' : 'dopamine'; } catch (e) { return 'dopamine'; }
@@ -1310,7 +1310,7 @@
     const claudeBtn = $('#wx-claude-btn', wrap);
     if (claudeBtn) {
       claudeBtn.addEventListener('click', async () => {
-        const prompt = '帮我配置 know-myself 的「导入微信聊天」：先读 references/wechat-import-setup.md，按里面的步骤先只读检查本机环境，再一步一步带我安装/初始化（装之前先问我）。';
+        const prompt = '帮我配置 SelfAtlas 的「导入微信聊天」：先读 references/wechat-import-setup.md，按里面的步骤先只读检查本机环境，再一步一步带我安装/初始化（装之前先问我）。';
         try {
           await copyText(prompt);
           toast('已复制 · 贴到 Claude Code 对话里发送');

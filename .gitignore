@@ -12,3 +12,7 @@
 # Python 缓存
 __pycache__/
 *.pyc
+
+# 网页 logo（例外：不被图片忽略规则挡住）
+!web/logo.png
+!web/favicon.png
