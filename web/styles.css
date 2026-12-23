@@ -282,8 +282,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .main {
   min-width: 0;
   width: 100%;
-  max-width: 1150px;
-  padding: 30px clamp(18px, 3.2vw, 46px) 84px;
+  max-width: 1700px;
+  margin: 0 auto;
+  padding: 30px clamp(18px, 3.2vw, 52px) 84px;
 }
 
 .loading, .empty-note { color: var(--ink-3); font-size: 14px; padding: 28px 4px; }
