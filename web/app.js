@@ -208,6 +208,14 @@
     return { html, next: i };
   }
 
+  function plainHeading(raw) {
+    return String(raw || '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/[*`~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function mdToHtml(src, basePath, ctx) {
     if (!ctx) ctx = { codes: [] };
     src = String(src || '').replace(/\r\n?/g, '\n');
@@ -242,7 +250,13 @@
       const hm = t.match(/^(#{1,6})\s+(.*)$/);
       if (hm) {
         const lvl = hm[1].length;
-        out += `<h${lvl}>${inline(hm[2], basePath)}</h${lvl}>`;
+        let id = '';
+        if (lvl === 2 || lvl === 3) {
+          if (!ctx.headings) ctx.headings = [];
+          id = `sec-${ctx.headings.length + 1}`;
+          ctx.headings.push({ level: lvl, id, text: plainHeading(hm[2]) });
+        }
+        out += `<h${lvl}${id ? ` id="${id}"` : ''}>${inline(hm[2], basePath)}</h${lvl}>`;
         i++;
         continue;
       }
@@ -734,6 +748,18 @@
     const f = await getFile(path);
     const body = f.content.replace(/^#\s+.*\n?/, '');
     const info = groupInfoForPath(path);
+    const ctx = { codes: [], headings: [] };
+    const html = mdToHtml(body, f.path, ctx);
+    const tocItems = ctx.headings
+      .map((h) => `<a class="toc-link${h.level === 3 ? ' sub' : ''}" href="javascript:void(0)" data-sec="${h.id}" title="${esc(h.text)}">${esc(h.text)}</a>`)
+      .join('');
+    const tocDesktop = tocItems
+      ? `<aside class="doc-toc" aria-label="本页目录"><div class="doc-toc-title">本页目录</div><nav>${tocItems}</nav></aside>`
+      : '';
+    const tocMobile = tocItems
+      ? `<details class="doc-toc-mobile"><summary>本页目录 · ${ctx.headings.length} 节</summary><nav>${tocItems}</nav></details>`
+      : '';
+
     view.innerHTML = `
       <div class="doc-page" style="--gc:${info.color}">
         <header class="page-head doc-head">
@@ -746,15 +772,51 @@
             <div class="doc-meta"><code>${esc(f.path)}</code><span>${f.words} 字</span><span>更新于 ${fmtDateTime(f.updatedAt)}</span></div>
           </div>
         </header>
-        <article class="card doc">${mdToHtml(body, f.path)}</article>
-        <footer class="doc-foot">
-          <button type="button" class="btn btn-ghost" id="doc-record-btn">＋ 记一笔</button>
-          <a class="btn btn-ghost" href="#/diary">看日记</a>
-        </footer>
+        ${tocMobile}
+        <div class="doc-layout${tocItems ? '' : ' no-toc'}">
+          <div class="doc-main">
+            <article class="card doc">${html}</article>
+            <footer class="doc-foot">
+              <button type="button" class="btn btn-ghost" id="doc-record-btn">＋ 记一笔</button>
+              <a class="btn btn-ghost" href="#/diary">看日记</a>
+            </footer>
+          </div>
+          ${tocDesktop}
+        </div>
       </div>
     `;
     const btn = $('#doc-record-btn');
     if (btn) btn.addEventListener('click', focusComposer);
+
+    if (tocItems) {
+      const links = $$('.doc-toc .toc-link, .doc-toc-mobile .toc-link');
+      links.forEach((a) => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          const target = document.getElementById(a.dataset.sec);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          const det = a.closest('details');
+          if (det) det.open = false;
+        });
+      });
+      const heads = $$('.doc h2[id], .doc h3[id]');
+      const setActive = () => {
+        if (!document.body.contains(links[0])) return;
+        let current = heads.length ? heads[0].id : '';
+        const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8;
+        if (atBottom && heads.length) {
+          current = heads[heads.length - 1].id;
+        } else {
+          for (const h of heads) {
+            if (h.getBoundingClientRect().top <= 150) current = h.id;
+            else break;
+          }
+        }
+        links.forEach((a) => a.classList.toggle('active', a.dataset.sec === current));
+      };
+      state.onDocScroll = setActive;
+      setActive();
+    }
   }
 
   // ── 认知地图 ──────────────────────────────────────────────────────────
@@ -944,6 +1006,7 @@
   async function render() {
     const route = parseHash();
     const view = $('#view');
+    state.onDocScroll = null;
     closeToc();
     updateNav(route);
     try {
@@ -991,6 +1054,9 @@
       }
       if (e.key === 'Escape') closeToc();
     });
+    window.addEventListener('scroll', () => {
+      if (state.onDocScroll) requestAnimationFrame(() => { if (state.onDocScroll) state.onDocScroll(); });
+    }, { passive: true });
     window.addEventListener('hashchange', render);
   }
 
