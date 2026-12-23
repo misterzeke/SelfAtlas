@@ -14,6 +14,12 @@ user-invocable: true
 
 > 🌐 可视化 / 网页记录：`python scripts/serve_web.py --open`（本地打开：看全部档案 + 把原话记进 diary）
 
+## 📥 导入文件 / 微信聊天记录
+
+- 用户说「导入微信聊天」「微信聊天记录」「配置微信聊天导入」「语音转文字」→ 先读 [references/wechat-import-setup.md](references/wechat-import-setup.md)：先只读检查环境，再按步骤引导安装 / 初始化（装软件、下模型前先征得同意；`weflow-cli init` 要用户本人退微信重登）
+- 已经导入的聊天记录是 diary 里带 `📎 原件：[…](../imports/…)` 的待整理条目 → 按「启动检查」读原件；大聊天先切片分批，再分析分发
+- 不想装任何工具 → 用网页「导入文件」手动拖入已导出的聊天 md / zip
+
 ---
 
 ## 🚀 首次使用（首次判断：`diary/` 下没有 `YYYY-MM-DD.md` 文件，就是首次）

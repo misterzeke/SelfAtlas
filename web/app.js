@@ -1208,8 +1208,132 @@
     if (mb) mb.textContent = theme === 'morandi' ? '◐ 莫兰迪' : '◐ 多巴胺';
   }
 
+  // ── 导入微信聊天（引导）──────────────────────────────────────────────
+
+  function openWechatImport() {
+    const wrap = $('#import-modal');
+    if (!wrap) return;
+    wrap.hidden = false;
+    requestAnimationFrame(() => wrap.classList.add('show'));
+    document.body.classList.add('drawer-open');
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head">
+        <span class="modal-title" id="import-title">导入微信聊天</span>
+        <button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button>
+      </div>
+      <p class="loading">正在检查本机环境…</p>
+    </div>`;
+    const closeBtn = $('[data-import-close]', wrap);
+    if (closeBtn) closeBtn.addEventListener('click', closeImport);
+    fetchJSON('/api/wechat/status')
+      .then((st) => renderWechatGuide(st))
+      .catch((e) => {
+        wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true">
+          <div class="modal-head"><span class="modal-title">导入微信聊天</span><button type="button" class="icon-btn" data-import-close>✕</button></div>
+          <p class="import-error">检查失败：${esc(e.message)}</p></div>`;
+        $('[data-import-close]', wrap).addEventListener('click', closeImport);
+      });
+  }
+
+  function wxStepHtml(ok, title, desc, cmd) {
+    return `<div class="wx-step ${ok ? 'is-ok' : 'is-todo'}">
+      <span class="wx-ico" aria-hidden="true">${ok ? '✓' : '○'}</span>
+      <div class="wx-body">
+        <div class="wx-title">${title}</div>
+        ${desc ? `<div class="wx-desc">${desc}</div>` : ''}
+        ${cmd ? `<div class="cmd-line"><code>${esc(cmd)}</code><button type="button" class="btn-mini" data-copy-cmd="${esc(cmd)}">复制</button></div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function renderWechatGuide(st) {
+    const wrap = $('#import-modal');
+    if (!wrap) return;
+    const baseOk = st.node.ok && st.python.ok;
+    const baseDesc = `Node ${st.node.ok ? 'v' + esc(st.node.version) : '未找到（需 ' + esc(st.node.need) + '）'} · Python v${esc(st.python.version)}（需 ${esc(st.python.need)}）`;
+    const wfDesc = st.weflow.ok
+      ? `已安装 · v${esc(st.weflow.version)}`
+      : '本地微信聊天提取工具（开源，只读自己的微信数据）。装好后再跑下一步。';
+    const voiceDesc = st.voice.ready
+      ? `检测到语音组件（faster-whisper：${st.voice.faster_whisper ? '有' : '无'} · pilk：${st.voice.pilk ? '有' : '无'} · ffmpeg：${st.voice.ffmpeg ? '有' : '无'}${st.voice.sensevoice ? ' · SenseVoice：有' : ''}）。首次转写可能需下载模型。`
+      : '未检测到完整语音组件 —— 可以先只导文字记录；想转语音再配。';
+    const steps = [
+      wxStepHtml(baseOk, '基础环境（Node / Python）', baseDesc, ''),
+      wxStepHtml(st.weflow.ok, 'weflow-cli 命令行工具', wfDesc, st.weflow.ok ? '' : 'npm i -g weflow-cli'),
+      wxStepHtml(st.venv.ok, '本地 Python 环境', st.venv.ok ? '已建好（~/.weflow-cli/venv）' : '只装读库依赖，不读微信数据', st.venv.ok ? '' : 'weflow-cli setup --yes --non-interactive'),
+      wxStepHtml(
+        st.initialized.ok,
+        '初始化密钥',
+        st.initialized.ok
+          ? '已初始化，可以读本机微信库了'
+          : '需要你本人操作：<strong>先退出微信 → 再重新登录</strong>（登录那一瞬抓密钥，最多等 2 分钟）。要在你自己的终端里跑。',
+        st.initialized.ok ? '' : 'weflow-cli init'
+      ),
+      wxStepHtml(st.voice.ready, '语音转文字（可选）', voiceDesc, st.voice.ready ? '' : 'weflow-cli setup --yes --non-interactive --with-voice'),
+    ].join('');
+
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head">
+        <span class="modal-title" id="import-title">导入微信聊天</span>
+        <button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button>
+      </div>
+      <p class="wx-intro">要导入本机微信聊天记录，需要几个本地工具。全程只在本机处理，不上传聊天数据。逐项检查：</p>
+      <div class="wx-steps">${steps}</div>
+      ${st.core_ready
+        ? `<div class="wx-ready">
+            <strong>核心环境已就绪 ✓</strong>
+            <span>「选会话 → 导出 → 转写 → 写入档案」的网页一键版下一步接入；现在可以先用终端试：</span>
+            <div class="cmd-line"><code>weflow-cli sessions</code><button type="button" class="btn-mini" data-copy-cmd="weflow-cli sessions">复制</button></div>
+          </div>`
+        : `<div class="wx-actions">
+            <button type="button" class="btn btn-primary" id="wx-claude-btn">让 Claude 带我配置</button>
+            <button type="button" class="btn btn-ghost" id="wx-manual-btn">手动导入已导出的文件</button>
+          </div>
+          <p class="wx-foot">点「让 Claude 带我配置」会复制一段指令；贴到 Claude Code 对话里，它会照 skill 里的手册一步步带你装（每步装之前会先问你）。</p>`}
+      <div class="wx-actions">
+        <button type="button" class="btn btn-ghost" id="wx-refresh-btn">重新检查</button>
+        ${st.core_ready ? `<button type="button" class="btn btn-ghost" id="wx-manual-btn">手动导入文件</button>` : ''}
+      </div>
+    </div>`;
+
+    $('[data-import-close]', wrap).addEventListener('click', closeImport);
+    $$('[data-copy-cmd]', wrap).forEach((b) => {
+      b.addEventListener('click', async () => {
+        try {
+          await copyText(b.dataset.copyCmd);
+          toast('已复制命令 · 去终端粘贴运行');
+        } catch (e) {
+          toast('复制失败', true);
+        }
+      });
+    });
+    const claudeBtn = $('#wx-claude-btn', wrap);
+    if (claudeBtn) {
+      claudeBtn.addEventListener('click', async () => {
+        const prompt = '帮我配置 know-myself 的「导入微信聊天」：先读 references/wechat-import-setup.md，按里面的步骤先只读检查本机环境，再一步一步带我安装/初始化（装之前先问我）。';
+        try {
+          await copyText(prompt);
+          toast('已复制 · 贴到 Claude Code 对话里发送');
+        } catch (e) {
+          toast('复制失败', true);
+        }
+      });
+    }
+    const manualBtn = $('#wx-manual-btn', wrap);
+    if (manualBtn) {
+      manualBtn.addEventListener('click', () => {
+        closeImport();
+        setTimeout(openImport, 240);
+      });
+    }
+    const refreshBtn = $('#wx-refresh-btn', wrap);
+    if (refreshBtn) refreshBtn.addEventListener('click', openWechatImport);
+  }
+
   function bindStatic() {
     $('#new-entry-btn').addEventListener('click', focusComposer);
+    const wxBtn = $('#wechat-import-btn');
+    if (wxBtn) wxBtn.addEventListener('click', openWechatImport);
     $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.themeSet)));
     const themeBtn = $('#theme-toggle-btn');
     if (themeBtn) themeBtn.addEventListener('click', () => applyTheme(currentTheme() === 'morandi' ? 'dopamine' : 'morandi'));

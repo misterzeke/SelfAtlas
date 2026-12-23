@@ -1329,6 +1329,79 @@ body.drawer-open { overflow: hidden; }
 .modal-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .modal-spacer { flex: 1 1 auto; }
 
+/* ── 导入微信聊天 · 引导 ──────────────────────────────────────── */
+
+.wx-intro { margin: 0 0 14px; font-size: 13.5px; color: var(--ink-2); line-height: 1.7; }
+.wx-steps { display: flex; flex-direction: column; gap: 10px; }
+.wx-step {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .75);
+  background: rgba(255, 255, 255, .38);
+}
+.wx-step.is-ok {
+  background: color-mix(in srgb, var(--mint) 12%, rgba(255, 255, 255, .35));
+  border-color: color-mix(in srgb, var(--mint) 42%, rgba(255, 255, 255, .7));
+}
+.wx-ico {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(22, 18, 15, .07);
+  color: var(--ink-2);
+}
+.wx-step.is-ok .wx-ico { background: var(--mint); color: var(--on-mint); }
+.wx-body { min-width: 0; flex: 1; }
+.wx-title { font-size: 14px; font-weight: 700; color: var(--ink); }
+.wx-desc { margin-top: 3px; font-size: 12.5px; color: var(--ink-2); line-height: 1.65; }
+.cmd-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.cmd-line code {
+  flex: 1 1 220px;
+  font-family: var(--mono);
+  font-size: 12px;
+  background: rgba(22, 18, 15, .06);
+  padding: 7px 10px;
+  border-radius: 9px;
+  word-break: break-all;
+  color: var(--ink);
+}
+.btn-mini {
+  flex: 0 0 auto;
+  border: 1px solid rgba(22, 18, 15, .16);
+  background: rgba(255, 255, 255, .6);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color .15s var(--ease), background .15s var(--ease);
+}
+.btn-mini:hover { border-color: var(--ink); background: rgba(255, 255, 255, .85); }
+.wx-ready {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--mint) 16%, rgba(255, 255, 255, .4));
+  border: 1px solid color-mix(in srgb, var(--mint) 45%, rgba(255, 255, 255, .7));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.65;
+}
+.wx-ready strong { color: var(--ink); font-size: 14px; }
+.wx-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.wx-foot { margin: 10px 2px 0; font-size: 12px; color: var(--ink-3); line-height: 1.65; }
+
 /* ── 响应式 ───────────────────────────────────────────────────── */
 
 @media (max-width: 1160px) {

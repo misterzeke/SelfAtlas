@@ -264,6 +264,74 @@ def import_file(root: Path, name: str, data: bytes) -> dict:
     }
 
 
+# ── 微信聊天导入：只读环境探测（不安装、不读聊天、不碰密钥）────────────────
+
+
+def _run_quick(args: list[str], timeout: int = 10) -> tuple[bool, str]:
+    try:
+        cp = subprocess.run(args, capture_output=True, timeout=timeout)
+    except Exception:
+        return False, ""
+    out = decode_text_bytes((cp.stdout or b"") + b"\n" + (cp.stderr or b""))
+    return cp.returncode == 0, out.strip()
+
+
+def wechat_import_status() -> dict:
+    node_exe = shutil.which("node")
+    node_ok, node_ver = False, ""
+    if node_exe:
+        ok, out = _run_quick([node_exe, "--version"], 6)
+        m = re.search(r"v?(\d+\.\d+\.\d+)", out)
+        if ok and m:
+            node_ok, node_ver = True, m.group(1)
+    py_ok = sys.version_info >= (3, 10)
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+
+    wf_exe = shutil.which("weflow-cli")
+    wf_ok, wf_ver = False, ""
+    if wf_exe:
+        ok, out = _run_quick([wf_exe, "--version"], 15)
+        m = re.search(r"(\d+\.\d+\.\d+)", out)
+        if ok and m:
+            wf_ok, wf_ver = True, m.group(1)
+
+    wf_home = Path.home() / ".weflow-cli"
+    cfg = wf_home / "config.json"
+    initialized = False
+    if cfg.is_file():
+        try:
+            d = json.loads(cfg.read_text(encoding="utf-8"))
+            initialized = bool(d.get("ntDbPath") and d.get("ntKey") and d.get("ntSalt"))
+        except Exception:
+            pass
+    venv = wf_home / "venv"
+    venv_ok = (venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")).exists()
+    site_dirs = [venv / "Lib" / "site-packages"] if os.name == "nt" else list(venv.glob("lib/python*/site-packages"))
+    site = next((p for p in site_dirs if p.is_dir()), None)
+    faster_whisper = bool(site and (site / "faster_whisper").exists())
+    pilk_ok = bool(site and ((site / "pilk.py").exists() or (site / "pilk").exists()))
+    ffmpeg_ok = bool(shutil.which("ffmpeg"))
+    sv_dir = os.environ.get("SENSEVOICE_DIR", "").strip()
+    sensevoice = bool(sv_dir and (Path(sv_dir) / "llama-funasr-sensevoice.exe").exists())
+    voice_ready = (faster_whisper and pilk_ok) or sensevoice
+
+    return {
+        "node": {"ok": node_ok, "version": node_ver, "need": ">=22.13"},
+        "python": {"ok": py_ok, "version": py_ver, "need": ">=3.10"},
+        "weflow": {"ok": wf_ok, "version": wf_ver, "path": wf_exe or ""},
+        "venv": {"ok": venv_ok},
+        "initialized": {"ok": initialized},
+        "voice": {
+            "ready": voice_ready,
+            "faster_whisper": faster_whisper,
+            "pilk": pilk_ok,
+            "ffmpeg": ffmpeg_ok,
+            "sensevoice": sensevoice,
+        },
+        "core_ready": bool(node_ok and py_ok and wf_ok and venv_ok and initialized),
+    }
+
+
 # ── 认知地图索引解析（读 SKILL.md 里的表格）─────────────────────────────────
 
 
@@ -775,6 +843,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"q": q, "results": search_docs(self.root, q)})
             if path == "/api/health":
                 return self._json({"ok": True, "root": str(self.root)})
+            if path == "/api/wechat/status":
+                return self._json(wechat_import_status())
             return self._error(404, "没有这个地址")
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
