@@ -82,7 +82,7 @@ know-myself/
 │   └── serve_web.py         # 本地网页服务（查看档案 + 网页记原话）
 ├── web/
 │   ├── index.html           # 单页应用
-│   ├── styles.css           # 设计：灵魂调色盘（多巴胺色块 × 墨色侧栏）
+│   ├── styles.css           # 设计：液态多巴胺（多巴胺色块 × 毛玻璃 / 液态玻璃）
 │   └── app.js
 ├── diary/
 │   ├── README.md            # 日记规范
