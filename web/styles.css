@@ -1072,10 +1072,13 @@ body.drawer-open { overflow: hidden; }
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   opacity: 0;
+  pointer-events: none;
   transition: opacity .2s var(--ease);
   overflow-y: auto;
 }
-.modal-backdrop.show { opacity: 1; }
+/* hidden 属性必须真的隐藏：.modal-backdrop 设了 display:grid 会盖掉浏览器默认的 [hidden] */
+.modal-backdrop[hidden] { display: none; }
+.modal-backdrop.show { opacity: 1; pointer-events: auto; }
 
 .modal-card {
   width: min(680px, 100%);
