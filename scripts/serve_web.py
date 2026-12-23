@@ -615,7 +615,12 @@ def main() -> None:
         raise SystemExit(f"这里看起来不是 know-myself 的档案目录（没找到 SKILL.md）：{root}\n可以用 --root 指定目录。")
     web = root / "web"
     if not (web / "index.html").exists():
-        raise SystemExit(f"没找到网页文件：{web / 'index.html'}")
+        # --root 指向别的档案目录（比如旧 chaochao）时，复用本 skill 自带的网页
+        alt = Path(__file__).resolve().parent.parent / "web"
+        if (alt / "index.html").exists():
+            web = alt
+        else:
+            raise SystemExit(f"没找到网页文件：{web / 'index.html'}")
 
     port = pick_port(args.host, args.port)
     srv = Server((args.host, port), Handler)
