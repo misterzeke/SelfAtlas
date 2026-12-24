@@ -1062,6 +1062,7 @@
   function closeImport() {
     const wrap = $('#import-modal');
     if (!wrap) return;
+    clearTimeout(state.wechatPoll);
     wrap.classList.remove('show');
     document.body.classList.remove('drawer-open');
     setTimeout(() => {
@@ -1282,8 +1283,11 @@
       ${st.core_ready
         ? `<div class="wx-ready">
             <strong>核心环境已就绪 ✓</strong>
-            <span>「选会话 → 导出 → 转写 → 写入档案」的网页一键版下一步接入；现在可以先用终端试：</span>
-            <div class="cmd-line"><code>weflow-cli sessions</code><button type="button" class="btn-mini" data-copy-cmd="weflow-cli sessions">复制</button></div>
+            <span>选一个会话，把聊天记录（文字 + 图片 + 语音转写）导出并存进档案。</span>
+            <div class="wx-actions">
+              <button type="button" class="btn btn-primary" id="wx-start-btn">选择会话开始导入 →</button>
+              <button type="button" class="btn btn-ghost" id="wx-manual-btn">手动导入文件</button>
+            </div>
           </div>`
         : `<div class="wx-actions">
             <button type="button" class="btn btn-primary" id="wx-claude-btn">让 Claude 带我配置</button>
@@ -1292,7 +1296,6 @@
           <p class="wx-foot">点「让 Claude 带我配置」会复制一段指令；贴到 Claude Code 对话里，它会照 skill 里的手册一步步带你装（每步装之前会先问你）。</p>`}
       <div class="wx-actions">
         <button type="button" class="btn btn-ghost" id="wx-refresh-btn">重新检查</button>
-        ${st.core_ready ? `<button type="button" class="btn btn-ghost" id="wx-manual-btn">手动导入文件</button>` : ''}
       </div>
     </div>`;
 
@@ -1328,6 +1331,191 @@
     }
     const refreshBtn = $('#wx-refresh-btn', wrap);
     if (refreshBtn) refreshBtn.addEventListener('click', openWechatImport);
+    const startBtn = $('#wx-start-btn', wrap);
+    if (startBtn) startBtn.addEventListener('click', openWechatSessions);
+  }
+
+  // ── 微信聊天：选会话 → 导出 → 转写 → 写入档案 ───────────────────────────
+
+  function bindImportClose(wrap) {
+    const b = $('[data-import-close]', wrap);
+    if (b) b.addEventListener('click', closeImport);
+  }
+
+  async function openWechatSessions() {
+    const wrap = $('#import-modal');
+    if (!wrap) return;
+    clearTimeout(state.wechatPoll);
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head"><span class="modal-title" id="import-title">选择会话</span><button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button></div>
+      <p class="loading">正在读取本机会话列表…</p>
+    </div>`;
+    bindImportClose(wrap);
+    try {
+      const data = await fetchJSON('/api/wechat/sessions');
+      if (!data.ok) {
+        renderWechatMsgPanel('读取会话失败', data.error || '未知错误', true);
+        return;
+      }
+      renderWechatSessionList(data.sessions || []);
+    } catch (e) {
+      renderWechatMsgPanel('读取会话失败', e.message, true);
+    }
+  }
+
+  function renderWechatMsgPanel(title, msg, isErr) {
+    const wrap = $('#import-modal');
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head"><span class="modal-title">${esc(title)}</span><button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button></div>
+      <p class="${isErr ? 'import-error' : 'empty-note'}">${esc(msg)}</p>
+      <div class="wx-actions"><button type="button" class="btn btn-ghost" id="wx-back-guide">← 返回</button></div>
+    </div>`;
+    bindImportClose(wrap);
+    $('#wx-back-guide').addEventListener('click', openWechatImport);
+  }
+
+  function renderWechatSessionList(sessions) {
+    const wrap = $('#import-modal');
+    const rows = sessions.map((s, i) => `<button type="button" class="wx-session" data-idx="${i}">
+        <span class="wx-session-name">${esc(s.name || s.username)}</span>
+        <span class="wx-session-meta">${esc(s.summary || '')}</span>
+      </button>`).join('');
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head"><span class="modal-title" id="import-title">选择会话</span><button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button></div>
+      <div class="wx-session-tools">
+        <input type="search" id="wx-session-search" placeholder="搜索会话名…" autocomplete="off">
+        <button type="button" class="btn btn-ghost" id="wx-back-guide">← 返回</button>
+      </div>
+      <div class="wx-session-list" id="wx-session-list">${rows || '<p class="empty-note">没有读到会话</p>'}</div>
+    </div>`;
+    bindImportClose(wrap);
+    const listEl = $('#wx-session-list');
+    listEl.addEventListener('click', (e) => {
+      const b = e.target.closest('.wx-session');
+      if (!b) return;
+      const s = sessions[Number(b.dataset.idx)];
+      if (s) renderWechatConfirm(s);
+    });
+    const search = $('#wx-session-search');
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      $$('.wx-session', listEl).forEach((b) => {
+        const s = sessions[Number(b.dataset.idx)];
+        b.hidden = !!q && !(String(s.name || '').toLowerCase().includes(q) || String(s.username || '').toLowerCase().includes(q));
+      });
+    });
+    $('#wx-back-guide').addEventListener('click', openWechatImport);
+    setTimeout(() => search.focus(), 30);
+  }
+
+  function renderWechatConfirm(s) {
+    const wrap = $('#import-modal');
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head"><span class="modal-title" id="import-title">导入「${esc(s.name || s.username)}」</span><button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button></div>
+      <div class="wx-confirm">
+        <p>会导出这个会话的聊天记录（文字 + 图片 / 文件 / 语音原音频）到 <code>imports/chats/</code>，并写一条待整理日记。</p>
+        <p class="wx-confirm-warn">大聊天（几千条 + 语音）可能要几分钟，期间别关这个页面。</p>
+        <label class="wx-check"><input type="checkbox" id="wx-transcribe" checked> 语音转成文字（本机识别 · 未校对）</label>
+      </div>
+      <div class="wx-actions">
+        <button type="button" class="btn btn-primary" id="wx-go-btn">开始导出并导入</button>
+        <button type="button" class="btn btn-ghost" id="wx-back-list">← 换一个会话</button>
+      </div>
+    </div>`;
+    bindImportClose(wrap);
+    $('#wx-go-btn').addEventListener('click', () => startWechatImport(s, $('#wx-transcribe').checked));
+    $('#wx-back-list').addEventListener('click', openWechatSessions);
+  }
+
+  async function startWechatImport(s, transcribe) {
+    clearTimeout(state.wechatPoll);
+    renderWechatProgress(s, '正在提交任务…');
+    try {
+      const res = await fetchJSON('/api/wechat/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: s.username, name: s.name || s.username, transcribe: !!transcribe }),
+      });
+      pollWechatJob(res.job, s);
+    } catch (e) {
+      renderWechatJobError(s, e.message);
+    }
+  }
+
+  function renderWechatProgress(s, stage, done, total) {
+    const wrap = $('#import-modal');
+    const pct = total ? Math.round((done || 0) * 100 / total) : 0;
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head"><span class="modal-title" id="import-title">正在导入「${esc(s.name || s.username)}」</span></div>
+      <div class="wx-progress">
+        <span class="wx-spinner" aria-hidden="true"></span>
+        <div class="wx-progress-text" id="wx-progress-text">${esc(stage || '处理中…')}</div>
+        <div class="wx-progress-bar" id="wx-progress-bar" ${total ? '' : 'hidden'}><i style="width:${pct}%"></i></div>
+      </div>
+      <p class="wx-foot">导出 + 转写都在本机完成，期间别关这个页面。</p>
+    </div>`;
+  }
+
+  async function pollWechatJob(jobId, s) {
+    try {
+      const r = await fetchJSON('/api/wechat/job?id=' + encodeURIComponent(jobId));
+      const job = r.job || {};
+      if (job.status === 'done') { await renderWechatDone(job.result || {}, s); return; }
+      if (job.status === 'error') { renderWechatJobError(s, job.error || '导入失败'); return; }
+      const t = $('#wx-progress-text');
+      if (t) t.textContent = job.stage || '处理中…';
+      if (job.total) {
+        const bar = $('#wx-progress-bar');
+        if (bar) {
+          bar.hidden = false;
+          const i = $('i', bar);
+          if (i) i.style.width = Math.round((job.done || 0) * 100 / job.total) + '%';
+        }
+      }
+      state.wechatPoll = setTimeout(() => pollWechatJob(jobId, s), 900);
+    } catch (e) {
+      renderWechatJobError(s, e.message);
+    }
+  }
+
+  async function renderWechatDone(result, s) {
+    const wrap = $('#import-modal');
+    try { await render(); } catch (e) { /* 刷新失败不影响展示 */ }
+    const voicesTxt = result.voices
+      ? ` · ${result.voices} 条语音${result.transcribed ? `（已转写 ${result.transcribed} 条）` : ''}`
+      : '';
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head"><span class="modal-title" id="import-title">导入完成 ✓</span><button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button></div>
+      <div class="wx-done">
+        <strong>${esc(result.name || '')}</strong>
+        <div class="wx-done-stats">${result.messages || 0} 条消息${voicesTxt}</div>
+        <div class="wx-done-path">已存到 <code>${esc(result.dir || '')}/</code></div>
+        ${result.voiceNote ? `<p class="import-note">${esc(result.voiceNote)}</p>` : ''}
+        <p class="wx-foot">已写进 ${esc(result.diaryDate || '')} 的日记并标为待整理 —— 回 Claude 说「整理待整理的原话」即可分析分发。</p>
+      </div>
+      <div class="wx-actions">
+        <a class="btn btn-primary" href="#/diary/${esc(result.diaryDate || '')}" id="wx-open-diary">打开日记</a>
+        <button type="button" class="btn btn-ghost" id="wx-again-btn">再导一个</button>
+      </div>
+    </div>`;
+    bindImportClose(wrap);
+    $('#wx-open-diary').addEventListener('click', closeImport);
+    $('#wx-again-btn').addEventListener('click', openWechatSessions);
+  }
+
+  function renderWechatJobError(s, msg) {
+    const wrap = $('#import-modal');
+    wrap.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="modal-head"><span class="modal-title" id="import-title">导入没有完成</span><button type="button" class="icon-btn" data-import-close aria-label="关闭">✕</button></div>
+      <p class="import-error">${esc(msg || '未知错误')}</p>
+      <div class="wx-actions">
+        <button type="button" class="btn btn-primary" id="wx-retry-btn">重试</button>
+        <button type="button" class="btn btn-ghost" id="wx-back-list">← 换一个会话</button>
+      </div>
+    </div>`;
+    bindImportClose(wrap);
+    $('#wx-retry-btn').addEventListener('click', () => renderWechatConfirm(s));
+    $('#wx-back-list').addEventListener('click', openWechatSessions);
   }
 
   function bindStatic() {

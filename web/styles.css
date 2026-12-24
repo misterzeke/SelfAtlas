@@ -1402,6 +1402,108 @@ body.drawer-open { overflow: hidden; }
 .wx-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .wx-foot { margin: 10px 2px 0; font-size: 12px; color: var(--ink-3); line-height: 1.65; }
 
+.wx-session-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.wx-session-tools input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .85);
+  background: rgba(255, 255, 255, .55);
+  font-size: 14px;
+  outline: none;
+}
+.wx-session-tools input:focus { border-color: var(--blue); background: rgba(255, 255, 255, .8); }
+.wx-session-list {
+  max-height: 55vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 18, 15, .16) transparent;
+}
+.wx-session {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s var(--ease), border-color .15s var(--ease);
+}
+.wx-session:hover { background: rgba(255, 255, 255, .6); border-color: rgba(255, 255, 255, .85); }
+.wx-session[hidden] { display: none; }
+.wx-session-name { font-size: 14px; font-weight: 600; color: var(--ink); }
+.wx-session-meta {
+  font-size: 12px;
+  color: var(--ink-3);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wx-confirm p { margin: 0 0 8px; font-size: 13.5px; color: var(--ink-2); line-height: 1.75; }
+.wx-confirm code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  background: rgba(22, 18, 15, .06);
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--ink);
+}
+.wx-confirm-warn { color: var(--ink) !important; font-weight: 500; }
+.wx-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.wx-check input { accent-color: var(--ink); width: 15px; height: 15px; }
+
+.wx-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 12px 10px;
+  text-align: center;
+}
+.wx-spinner {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid rgba(22, 18, 15, .12);
+  border-top-color: var(--coral);
+  animation: wx-spin .8s linear infinite;
+}
+@keyframes wx-spin { to { transform: rotate(360deg); } }
+.wx-progress-text { font-size: 14px; font-weight: 600; color: var(--ink); }
+.wx-progress-bar {
+  width: min(360px, 100%);
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(22, 18, 15, .08);
+  overflow: hidden;
+}
+.wx-progress-bar[hidden] { display: none; }
+.wx-progress-bar i { display: block; height: 100%; border-radius: 999px; background: var(--mint); transition: width .4s var(--ease); }
+
+.wx-done { display: flex; flex-direction: column; gap: 6px; }
+.wx-done strong { font-family: var(--serif); font-size: 19px; color: var(--ink); }
+.wx-done-stats { font-size: 13.5px; color: var(--ink-2); }
+.wx-done-path { font-size: 12.5px; color: var(--ink-2); word-break: break-all; }
+.wx-done-path code { font-family: var(--mono); font-size: 11.5px; background: rgba(22, 18, 15, .06); padding: 1px 6px; border-radius: 6px; }
+
 /* ── 响应式 ───────────────────────────────────────────────────── */
 
 @media (max-width: 1160px) {

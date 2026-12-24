@@ -29,6 +29,7 @@ import threading
 import time
 import traceback
 import urllib.parse
+import uuid
 import webbrowser
 import zipfile
 import xml.etree.ElementTree as ET
@@ -276,6 +277,22 @@ def _run_quick(args: list[str], timeout: int = 10) -> tuple[bool, str]:
     return cp.returncode == 0, out.strip()
 
 
+def find_sensevoice_dir() -> Path | None:
+    candidates: list[Path] = []
+    env = os.environ.get("SENSEVOICE_DIR", "").strip()
+    if env:
+        candidates.append(Path(env))
+    local = os.environ.get("LOCALAPPDATA", "")
+    if local:
+        candidates += sorted(Path(local).glob(
+            "Doubao/User Data/Profile */.doubao/agent_mode/workspace/.user_skills/*/vendor/sensevoice"))
+    candidates += sorted(Path.home().glob(".claude/skills/*/vendor/sensevoice"))
+    for d in candidates:
+        if (d / "llama-funasr-sensevoice.exe").exists() and (d / "sensevoice-small-q8.gguf").exists():
+            return d
+    return None
+
+
 def wechat_import_status() -> dict:
     node_exe = shutil.which("node")
     node_ok, node_ver = False, ""
@@ -311,8 +328,7 @@ def wechat_import_status() -> dict:
     faster_whisper = bool(site and (site / "faster_whisper").exists())
     pilk_ok = bool(site and ((site / "pilk.py").exists() or (site / "pilk").exists()))
     ffmpeg_ok = bool(shutil.which("ffmpeg"))
-    sv_dir = os.environ.get("SENSEVOICE_DIR", "").strip()
-    sensevoice = bool(sv_dir and (Path(sv_dir) / "llama-funasr-sensevoice.exe").exists())
+    sensevoice = bool(find_sensevoice_dir())
     voice_ready = (faster_whisper and pilk_ok) or sensevoice
 
     return {
@@ -330,6 +346,275 @@ def wechat_import_status() -> dict:
         },
         "core_ready": bool(node_ok and py_ok and wf_ok and venv_ok and initialized),
     }
+
+
+def find_weflow_scripts_dir() -> Path | None:
+    exe = shutil.which("weflow-cli")
+    cands: list[Path] = []
+    if exe:
+        p = Path(exe).resolve()
+        cands += [
+            p.parent / "node_modules" / "weflow-cli" / "scripts",
+            p.parent.parent / "node_modules" / "weflow-cli" / "scripts",
+        ]
+    cands += [
+        Path.home() / ".local" / "npm-global" / "node_modules" / "weflow-cli" / "scripts",
+        Path.home() / ".npm-global" / "lib" / "node_modules" / "weflow-cli" / "scripts",
+        Path("/usr/local/lib/node_modules/weflow-cli/scripts"),
+    ]
+    for c in cands:
+        if (c / "wechat_voice.py").exists():
+            return c
+    return None
+
+
+def weflow_venv_python() -> Path | None:
+    venv = Path.home() / ".weflow-cli" / "venv"
+    for rel in ("Scripts/python.exe", "bin/python"):
+        p = venv / rel
+        if p.exists():
+            return p
+    return None
+
+
+_WECHAT_SESSIONS_CACHE: dict = {"ts": 0.0, "data": None}
+
+
+def wechat_sessions() -> dict:
+    if _WECHAT_SESSIONS_CACHE["data"] and time.time() - _WECHAT_SESSIONS_CACHE["ts"] < 20:
+        return _WECHAT_SESSIONS_CACHE["data"]
+    exe = shutil.which("weflow-cli")
+    if not exe:
+        return {"ok": False, "error": "没检测到 weflow-cli", "sessions": []}
+    try:
+        cp = subprocess.run([exe, "sessions", "--json"], capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "读取会话超时", "sessions": []}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"读取会话失败：{e}", "sessions": []}
+    out = decode_text_bytes(cp.stdout or b"")
+    start = out.find("{")
+    try:
+        data = json.loads(out[start:] if start >= 0 else out)
+    except Exception:
+        err = decode_text_bytes(cp.stderr or b"").strip()[-200:]
+        return {"ok": False, "error": "会话返回看不懂" + (f"：{err}" if err else ""), "sessions": []}
+    sessions = []
+    for s in (data.get("sessions") or []):
+        sessions.append({
+            "username": s.get("username") or "",
+            "name": s.get("displayName") or s.get("username") or "",
+            "type": s.get("type"),
+            "lastTimestamp": s.get("lastTimestamp") or 0,
+            "summary": (s.get("summary") or "")[:80],
+        })
+    sessions.sort(key=lambda x: x.get("lastTimestamp") or 0, reverse=True)
+    result = {"ok": True, "sessions": sessions}
+    _WECHAT_SESSIONS_CACHE.update(ts=time.time(), data=result)
+    return result
+
+
+# ── 微信聊天导出 → 语音转写 → 写进档案（后台任务）────────────────────────────
+
+WECHAT_JOBS: dict[str, dict] = {}
+WECHAT_JOBS_LOCK = threading.Lock()
+
+
+def _job_update(job: dict, **kw) -> None:
+    with WECHAT_JOBS_LOCK:
+        job.update(kw)
+
+
+def fill_chat_voice_transcripts(md_path: Path, voice_map: dict) -> tuple[int, int]:
+    """把语音转写填回聊天 md：在 `[语音原音频](...)` 链接上方插一行转写。"""
+    lines = read_text(md_path).split("\n")
+    link_re = re.compile(r"^\[语音原音频\]\(([^)]+)\)\s*$")
+    name_re = re.compile(r"voice_(\d+)_")
+    out: list[str] = []
+    filled = missing = 0
+    inserted = False
+    for ln in lines:
+        m = link_re.match(ln.strip())
+        if m:
+            target = m.group(1)
+            lm = name_re.search(os.path.basename(target))
+            text = (voice_map.get(lm.group(1), "") if lm else "") or ""
+            if text:
+                filled += 1
+                out.append("[语音转写·机器 · 未校对] " + text)
+            else:
+                missing += 1
+                out.append("[语音]（未识别出文字）")
+            out.append("")
+            out.append(ln)
+        else:
+            out.append(ln)
+        if not inserted and ln.startswith("# "):
+            out.append("")
+            out.append("> 语音转写为机器稿（本机识别，未校对），仅供参考，不作为原话引用。")
+            inserted = True
+    md_path.write_text("\n".join(out), encoding="utf-8", newline="\n")
+    return filled, missing
+
+
+def start_wechat_export(root: Path, payload: dict) -> dict:
+    username = str(payload.get("username") or "").strip()
+    if not username:
+        raise ValueError("没有选会话")
+    if not shutil.which("weflow-cli"):
+        raise ValueError("未检测到 weflow-cli")
+    if not (Path.home() / ".weflow-cli" / "config.json").is_file():
+        raise ValueError("weflow 还没初始化，请先跑 weflow-cli init")
+    jid = uuid.uuid4().hex[:12]
+    job = {"id": jid, "status": "running", "stage": "准备中…", "done": 0, "total": 0,
+           "result": None, "error": None, "created": time.time()}
+    with WECHAT_JOBS_LOCK:
+        WECHAT_JOBS[jid] = job
+    threading.Thread(target=_wechat_export_worker, args=(jid, root, payload), daemon=True).start()
+    return {"ok": True, "job": jid}
+
+
+def _wechat_export_worker(jid: str, root: Path, payload: dict) -> None:
+    job = WECHAT_JOBS[jid]
+    staging: Path | None = None
+    try:
+        username = str(payload.get("username") or "").strip()
+        name = str(payload.get("name") or username).strip()
+        transcribe = bool(payload.get("transcribe", True))
+        exe = shutil.which("weflow-cli")
+        chats_dir = root / "imports" / "chats"
+        chats_dir.mkdir(parents=True, exist_ok=True)
+        staging = chats_dir / (".tmp-" + jid)
+        staging.mkdir(parents=True, exist_ok=True)
+        cache_dir = staging / ".voice-cache"
+        voice_map: dict[str, str] = {}
+        voice_note = ""
+
+        # 1) 语音转写（先做，导出时 weflow 才能把语音原音频一起落盘）
+        if transcribe:
+            scripts_dir = find_weflow_scripts_dir()
+            venv_py = weflow_venv_python()
+            worker = Path(__file__).with_name("wechat_voice_worker.py")
+            if scripts_dir and venv_py and worker.exists():
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                map_out = staging / ".voice-map.json"
+                prog = staging / ".progress.json"
+                _job_update(job, stage="语音转写准备中…")
+                cmd = [str(venv_py), str(worker), "--scripts-dir", str(scripts_dir),
+                       "--cache-dir", str(cache_dir), "--map-out", str(map_out),
+                       "--progress-file", str(prog), "--talker", username]
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                try:
+                    while proc.poll() is None:
+                        if prog.exists():
+                            try:
+                                pj = json.loads(prog.read_text(encoding="utf-8"))
+                                total = int(pj.get("total") or 0)
+                                done = int(pj.get("done") or 0)
+                                if total > 0:
+                                    _job_update(job, stage=f"语音转写 {done}/{total}", done=done, total=total)
+                            except Exception:
+                                pass
+                        time.sleep(0.5)
+                    out_b, err_b = proc.communicate(timeout=30)
+                except Exception:
+                    proc.kill()
+                    raise
+                if proc.returncode == 0 and map_out.exists():
+                    voice_map = json.loads(map_out.read_text(encoding="utf-8"))
+                    voice_map = {str(k): str(v) for k, v in voice_map.items()}
+                elif proc.returncode == 3:
+                    voice_note = "没找到本机语音识别引擎（SenseVoice），已跳过语音转写"
+                else:
+                    tail = decode_text_bytes(err_b or out_b or b"").strip().splitlines()
+                    raise RuntimeError("语音转写失败：" + (tail[-1] if tail else f"rc={proc.returncode}"))
+            else:
+                voice_note = "没找到 weflow 的 Python 环境/脚本，已跳过语音转写"
+
+        # 2) 导出 md + 媒体（带缓存的语音会被解成 WAV 一起落盘）
+        _job_update(job, stage="正在导出聊天记录（文字 + 图片 + 语音原音频）…")
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        env = os.environ.copy()
+        env["WEFLOW_VOICE_CACHE"] = str(cache_dir)
+        cp = subprocess.run(
+            [exe, "export", username, "md", "--media", "--full-images", "-o", str(staging), "--non-interactive"],
+            capture_output=True, timeout=1200, env=env, cwd=str(root),
+        )
+        out_txt = decode_text_bytes((cp.stdout or b"") + b"\n" + (cp.stderr or b""))
+        if cp.returncode != 0:
+            tail = " / ".join([ln.strip() for ln in out_txt.strip().splitlines()[-3:] if ln.strip()])
+            raise RuntimeError("导出失败：" + (tail or f"rc={cp.returncode}"))
+        md_files = sorted(staging.glob("*.md"), key=lambda p: p.stat().st_size, reverse=True)
+        if not md_files:
+            raise RuntimeError("导出没有生成 md 文件")
+        md_path = md_files[0]
+
+        # 3) 把转写填回 md
+        filled = missing = 0
+        if voice_map:
+            _job_update(job, stage="正在把语音转写填回聊天记录…")
+            filled, missing = fill_chat_voice_transcripts(md_path, voice_map)
+        md_text = read_text(md_path)
+        msgs = len(re.findall(r"^\*\*.+\*\* \d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*$", md_text, re.M))
+        voices_total = len(voice_map)
+        transcribed = sum(1 for v in voice_map.values() if v)
+
+        # 4) 清理临时缓存并搬到正式目录
+        for hide in (".voice-cache", ".cover-cache", ".imgshrink-cache", ".sticker-cache",
+                     ".progress.json", ".voice-map.json"):
+            hp = staging / hide
+            try:
+                if hp.is_dir():
+                    shutil.rmtree(hp)
+                elif hp.exists():
+                    hp.unlink()
+            except Exception:
+                pass
+        base_name = f"{dt.date.today().isoformat()}_{sanitize_name(name)}"
+        dest = chats_dir / base_name
+        n = 2
+        while dest.exists():
+            dest = chats_dir / f"{base_name}-{n}"
+            n += 1
+        os.replace(staging, dest)
+        staging = None
+
+        # 5) 写进当天日记（待整理）
+        _job_update(job, stage="正在写进日记（待整理）…")
+        rel_dir = dest.relative_to(root).as_posix()
+        rel_md = (dest / md_path.name).relative_to(root).as_posix()
+        summary = f"导入了和「{name}」的微信聊天记录：共 {msgs} 条消息"
+        if voices_total:
+            summary += f"、{voices_total} 条语音（已转写 {transcribed} 条）"
+        if voice_note:
+            summary += f"；{voice_note}"
+        summary += "。"
+        diary = add_diary(root, {
+            "date": dt.date.today().isoformat(),
+            "text": summary,
+            "source": rel_md,
+            "title": f"微信聊天 · {name}"[:40],
+        })
+        result = {
+            "name": name,
+            "dir": rel_dir,
+            "md": rel_md,
+            "messages": msgs,
+            "voices": voices_total,
+            "transcribed": transcribed,
+            "filled": filled,
+            "voiceNote": voice_note,
+            "diaryDate": diary["date"],
+            "diaryPath": diary["path"],
+        }
+        _job_update(job, status="done", stage="完成", result=result)
+    except Exception as e:  # noqa: BLE001
+        if staging is not None and staging.exists():
+            try:
+                shutil.rmtree(staging)
+            except Exception:
+                pass
+        _job_update(job, status="error", stage="失败", error=str(e))
 
 
 # ── 认知地图索引解析（读 SKILL.md 里的表格）─────────────────────────────────
@@ -845,6 +1130,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "root": str(self.root)})
             if path == "/api/wechat/status":
                 return self._json(wechat_import_status())
+            if path == "/api/wechat/sessions":
+                return self._json(wechat_sessions())
+            if path == "/api/wechat/job":
+                jid = (qs.get("id") or [""])[0]
+                with WECHAT_JOBS_LOCK:
+                    job = dict(WECHAT_JOBS.get(jid) or {})
+                if not job:
+                    return self._error(404, "找不到这个导入任务")
+                return self._json({"ok": True, "job": job})
             return self._error(404, "没有这个地址")
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
@@ -855,8 +1149,23 @@ class Handler(BaseHTTPRequestHandler):
             u = urllib.parse.urlsplit(self.path)
             path = urllib.parse.unquote(u.path)
             qs = urllib.parse.parse_qs(u.query)
-            if path not in ("/api/diary", "/api/import"):
+            if path not in ("/api/diary", "/api/import", "/api/wechat/export"):
                 return self._error(404, "没有这个接口")
+
+            if path == "/api/wechat/export":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0 or length > 64 * 1024:
+                    return self._error(400, "请求内容为空或太大")
+                try:
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                except Exception:
+                    return self._error(400, "请求格式不对")
+                try:
+                    res = start_wechat_export(self.root, payload)
+                except ValueError as e:
+                    return self._error(400, str(e))
+                print(f"  💬 开始导入微信聊天：{payload.get('name') or payload.get('username')}")
+                return self._json(res)
 
             if path == "/api/import":
                 length = int(self.headers.get("Content-Length") or 0)
