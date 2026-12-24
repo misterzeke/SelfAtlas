@@ -96,7 +96,7 @@ weflow-cli setup --yes --non-interactive --with-voice
 1. 点侧栏「💬 导入微信聊天」→「选择会话开始导入 →」
 2. 搜索 / 选一个会话 → 勾选「语音转成文字」→「开始导出并导入」
 3. 页面会显示进度（语音转写 N/M → 导出 → 填回 → 写日记）；完成后聊天记录存到 `imports/chats/YYYY-MM-DD_会话名/`，并自动写一条待整理日记
-4. 回 Claude 说「整理待整理的原话」即可分析分发
+4. 回 Claude 说「整理待整理的原话」——它会先按 [chat-record-import.md](chat-record-import.md) **校对语音转写**（备份机器稿 → 改明显错字 → 存疑保留），再切片、分析分发
 
 **手动版（网页不可用 / 想自己控制时）**
 

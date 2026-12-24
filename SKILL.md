@@ -17,7 +17,7 @@ user-invocable: true
 ## 📥 导入文件 / 微信聊天记录
 
 - 用户说「导入微信聊天」「微信聊天记录」「配置微信聊天导入」「语音转文字」→ 先读 [references/wechat-import-setup.md](references/wechat-import-setup.md)：先只读检查环境，再按步骤引导安装 / 初始化（装软件、下模型前先征得同意；`weflow-cli init` 要用户本人退微信重登）
-- 已经导入的聊天记录是 diary 里带 `📎 原件：[…](../imports/…)` 的待整理条目 → 按「启动检查」读原件；大聊天先切片分批，再分析分发
+- 已经导入的聊天记录是 diary 里带 `📎 原件：[…](../imports/…)` 的待整理条目 → 按「启动检查」处理：**先按 [references/chat-record-import.md](references/chat-record-import.md) 校对语音转写（改前先备份机器原稿）→ 长聊天切片 → 再分析分发**；语音转写引用不算 🟢L1 逐字原话
 - 不想装任何工具 → 用网页「导入文件」手动拖入已导出的聊天 md / zip
 
 ---
@@ -53,6 +53,7 @@ user-invocable: true
    - 硬规则照旧：原话（L1）一字不改，推断标 L2/L3
    - 用「素材多维落点扫描表」横向扫，逐文件穷尽确认，该动就落、不该动明确跳过
    - 带 `📎 原件：[文件名](../imports/…)` 的原话块：先读 `imports/` 里的原件（PDF 可以直接读），再结合原话一起分析
+   - **原件是聊天记录（`imports/chats/…/*.md`）→ 先按 [references/chat-record-import.md](references/chat-record-import.md) 校对语音转写（改前先备份 `<会话>.machine-original.md`）→ 再切片、分析分发**；语音转写（已校对）引用时标来源，不算 🟢L1 逐字原话
    - 分发完，在**每个**整理完的原话块下面补一行（只指路、不展开）：
      `📎 已整理 → [成长日志](../modules/成长日志.md) · [人物档案](../modules/人物档案.md)`
    - 决定不分发的写 `📎 已整理 · 暂不分发`
