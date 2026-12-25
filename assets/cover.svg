@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460" role="img" aria-label="SelfAtlas — 认识我自己">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FCF9F3"/>
+      <stop offset="52%" stop-color="#F5EEE4"/>
+      <stop offset="100%" stop-color="#ECF0E8"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2E2A27"/>
+      <stop offset="55%" stop-color="#4A423B"/>
+      <stop offset="100%" stop-color="#8B6C56"/>
+    </linearGradient>
+    <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E0805C"/>
+      <stop offset="50%" stop-color="#C9A88E"/>
+      <stop offset="100%" stop-color="#8E9FB3"/>
+    </linearGradient>
+    <linearGradient id="sage" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D6DFCF"/>
+      <stop offset="55%" stop-color="#A7B5A0"/>
+      <stop offset="100%" stop-color="#697A66"/>
+    </linearGradient>
+    <linearGradient id="coral" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F6C2A6"/>
+      <stop offset="50%" stop-color="#E0805C"/>
+      <stop offset="100%" stop-color="#BC5A37"/>
+    </linearGradient>
+    <linearGradient id="slate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C8D3DF"/>
+      <stop offset="55%" stop-color="#8E9FB3"/>
+      <stop offset="100%" stop-color="#5F7187"/>
+    </linearGradient>
+    <filter id="blur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="42"/>
+    </filter>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#8B7B6B" opacity=".16"/>
+    </pattern>
+  </defs>
+
+  <!-- 纸张底色 -->
+  <rect width="1200" height="460" rx="36" fill="url(#bg)"/>
+
+  <!-- 慢速呼吸的光晕 -->
+  <g filter="url(#blur)">
+    <circle cx="190" cy="80" r="160" fill="#F2C0A6" opacity=".55">
+      <animateTransform attributeName="transform" type="translate" values="0 0;18 -12;0 0" dur="13s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="1010" cy="390" r="190" fill="#AEBECB" opacity=".45">
+      <animateTransform attributeName="transform" type="translate" values="0 0;-24 8;0 0" dur="16s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="800" cy="40" r="150" fill="#C4D2BC" opacity=".45">
+      <animateTransform attributeName="transform" type="translate" values="0 0;12 16;0 0" dur="14s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- 细点阵 + 内边框 -->
+  <rect x="0" y="0" width="1200" height="460" rx="36" fill="url(#dots)"/>
+  <rect x="18" y="18" width="1164" height="424" rx="26" fill="none" stroke="#D7C8B8" stroke-width="1.2" opacity=".85"/>
+
+  <!-- 左侧文字 -->
+  <g>
+    <circle cx="93" cy="106" r="4" fill="#E0805C">
+      <animate attributeName="opacity" values=".35;1;.35" dur="2.8s" repeatCount="indefinite"/>
+    </circle>
+    <text x="106" y="111" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="14" letter-spacing="3.4" fill="#A86141" font-weight="700">SELF-ATLAS · FOR EVERY AGENT</text>
+
+    <text x="80" y="210" font-family="'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif" font-size="90" font-weight="800" letter-spacing="-1.5" fill="url(#titleGrad)">SelfAtlas</text>
+    <text x="86" y="266" font-family="'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif" font-size="38" font-weight="600" letter-spacing="10" fill="#463E37">认识我自己</text>
+
+    <line x1="86" y1="292" x2="548" y2="292" stroke="url(#lineGrad)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="462" stroke-dashoffset="462">
+      <animate attributeName="stroke-dashoffset" values="462;0;0;462" keyTimes="0;0.35;0.82;1" dur="8s" repeatCount="indefinite"/>
+    </line>
+
+    <text x="86" y="338" font-family="'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif" font-size="21" fill="#5D5349">把散落的自己，</text>
+    <text x="86" y="372" font-family="'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif" font-size="21" fill="#5D5349">慢慢收拢成一张地图。</text>
+
+    <g font-family="'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">
+      <rect x="86" y="400" width="94" height="30" rx="15" fill="#FBEDE4" stroke="#EBC9B5"/>
+      <text x="133" y="420" text-anchor="middle" fill="#A65735">本地优先</text>
+      <rect x="190" y="400" width="94" height="30" rx="15" fill="#EDF3EA" stroke="#C6D5BF"/>
+      <text x="237" y="420" text-anchor="middle" fill="#5C7355">原话不改</text>
+      <rect x="294" y="400" width="94" height="30" rx="15" fill="#EAF0F6" stroke="#C3D0DD"/>
+      <text x="341" y="420" text-anchor="middle" fill="#536A82">证据分级</text>
+      <rect x="398" y="400" width="118" height="30" rx="15" fill="#F6EFE5" stroke="#DFCFBB"/>
+      <text x="457" y="420" text-anchor="middle" fill="#82664E">任意 Agent</text>
+    </g>
+  </g>
+
+  <!-- 右侧折叶徽记 -->
+  <g>
+    <ellipse cx="905" cy="232" rx="196" ry="126" fill="none" stroke="#C9AB90" stroke-width="1.2" stroke-dasharray="3 11" opacity=".65">
+      <animateTransform attributeName="transform" type="rotate" from="0 905 232" to="360 905 232" dur="45s" repeatCount="indefinite"/>
+    </ellipse>
+    <ellipse cx="905" cy="232" rx="154" ry="160" fill="none" stroke="#9FB0BE" stroke-width="1" stroke-dasharray="2 9" opacity=".45">
+      <animateTransform attributeName="transform" type="rotate" from="360 905 232" to="0 905 232" dur="58s" repeatCount="indefinite"/>
+    </ellipse>
+
+    <g>
+      <animateTransform attributeName="transform" type="rotate" values="-1.8 900 236; 1.8 900 236; -1.8 900 236" dur="10s" repeatCount="indefinite"/>
+      <path d="M 780 176 C 820 118 920 92 1040 116 C 1010 158 950 184 872 194 C 835 198 800 190 780 176 Z" fill="url(#sage)"/>
+      <path d="M 786 238 C 830 198 920 190 1010 220 C 1050 233 1078 262 1088 292 C 1020 286 940 278 868 260 C 835 252 805 246 786 238 Z" fill="url(#coral)"/>
+      <path d="M 782 326 C 815 288 890 270 980 286 C 1020 294 1045 310 1058 334 C 1000 366 900 372 828 354 C 805 349 790 338 782 326 Z" fill="url(#slate)"/>
+      <path d="M 780 176 C 820 118 920 92 1040 116 C 1010 158 950 184 872 194 C 835 198 800 190 780 176 Z" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity=".25"/>
+    </g>
+
+    <!-- 闪动的星屑 -->
+    <g>
+      <circle cx="1090" cy="120" r="4" fill="#E0805C">
+        <animate attributeName="opacity" values=".1;1;.1" dur="3.2s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="742" cy="310" r="3" fill="#E0805C">
+        <animate attributeName="opacity" values="1;.15;1" dur="4s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="1060" cy="340" r="2.6" fill="#8E9FB3">
+        <animate attributeName="opacity" values=".2;1;.2" dur="3.6s" repeatCount="indefinite"/>
+      </circle>
+      <path d="M 752 100 l 5 12 12 5 -12 5 -5 12 -5 -12 -12 -5 12 -5 z" fill="#E0805C">
+        <animate attributeName="opacity" values=".2;.9;.2" dur="3.4s" repeatCount="indefinite"/>
+        <animateTransform attributeName="transform" type="rotate" values="0 752 117; 45 752 117; 0 752 117" dur="8s" repeatCount="indefinite"/>
+      </path>
+      <path d="M 1045 65 l 4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 z" fill="#A7B5A0">
+        <animate attributeName="opacity" values=".15;.8;.15" dur="4.6s" repeatCount="indefinite"/>
+      </path>
+    </g>
+  </g>
+</svg>
