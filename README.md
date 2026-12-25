@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/cover.svg" alt="SelfAtlas · 认识我自己" width="100%">
+  <img src="assets/cover.png" alt="SelfAtlas · 认识我自己" width="100%">
 </p>
 
 <p align="center">
@@ -156,7 +156,7 @@ SelfAtlas/
 ├── SKILL.md                      # 入口：规则、索引、记录流程、分析方法
 ├── README.md
 ├── correction-log.md             # 修正记录（"记错了"的事）
-├── assets/                       # 封面 / 封底 / 分隔线 / 网页截图（README 用）
+├── assets/                       # 封面 / 封底 / 分隔线 / 网页截图（README 用，SVG 为源文件）
 ├── scripts/
 │   ├── serve_web.py              # 本地网页服务
 │   └── wechat_voice_worker.py    # 微信语音转写 worker
@@ -203,5 +203,5 @@ SelfAtlas/
 - 今天不用把一生都想明白。说一句真话就够了，剩下的交给时间，和这张地图。
 
 <p align="center">
-  <img src="assets/back-cover.svg" alt="SelfAtlas · 封底" width="100%">
+  <img src="assets/back-cover.png" alt="SelfAtlas · 封底" width="100%">
 </p>

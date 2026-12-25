@@ -19,3 +19,5 @@ __pycache__/
 
 # README 网页截图（例外：不被图片忽略规则挡住）
 !assets/web-*.png
+!assets/cover.png
+!assets/back-cover.png
