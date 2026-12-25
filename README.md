@@ -119,7 +119,17 @@ cp -r SelfAtlas my-self-atlas
 python scripts/serve_web.py --open
 ```
 
-浏览器打开 `http://127.0.0.1:8765`。只用 Python 标准库，不联网，数据不出本机：
+浏览器打开 `http://127.0.0.1:8765`。只用 Python 标准库，不联网，数据不出本机。
+
+<p align="center">
+  <img src="assets/web-diary.png" alt="SelfAtlas 网页版 · 日记页（演示数据）" width="100%">
+</p>
+<p align="center"><sub>📖 日记页：原话按时间排好，一眼看到今天记了什么（演示数据）</sub></p>
+
+<p align="center">
+  <img src="assets/web-map.png" alt="SelfAtlas 网页版 · 认知地图（演示数据）" width="100%">
+</p>
+<p align="center"><sub>🗺️ 认知地图：点一个节点，打开对应档案（演示数据）</sub></p>
 
 - **🎨 双主题**：侧栏一键切换「多巴胺 / 莫兰迪」，记住你的选择
 - **✍️ 记一笔**：日期 / 地点 / 天气 / 情绪 + 原话 → 原话直接写进 `diary/YYYY-MM-DD.md`，一个标点不改
@@ -146,7 +156,7 @@ SelfAtlas/
 ├── SKILL.md                      # 入口：规则、索引、记录流程、分析方法
 ├── README.md
 ├── correction-log.md             # 修正记录（"记错了"的事）
-├── assets/                       # 封面 / 封底 / 分隔线（README 用）
+├── assets/                       # 封面 / 封底 / 分隔线 / 网页截图（README 用）
 ├── scripts/
 │   ├── serve_web.py              # 本地网页服务
 │   └── wechat_voice_worker.py    # 微信语音转写 worker
