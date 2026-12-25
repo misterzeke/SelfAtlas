@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/cover.png" alt="SelfAtlas · 认识我自己" width="100%">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/cover.png" alt="SelfAtlas · 认识我自己" width="100%">
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/divider.svg" width="100%" alt="">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/divider.svg" width="100%" alt="">
 </p>
 
 ## 嘿，先认识一下
@@ -32,7 +32,7 @@
 它不绑死任何一个工具：**Claude Code、Cursor、WorkBuddy、豆包、Codex……只要你的 Agent 能读本地文件、能按说明做事，就能用。** 本质是一套 `SKILL.md` + Markdown 文件夹，没有服务端，没有账号，没有锁。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/divider.svg" width="100%" alt="">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/divider.svg" width="100%" alt="">
 </p>
 
 ## 这本书里有什么
@@ -44,7 +44,7 @@
 - 🕯️ **随时回看**：跨会话状态、待整理提醒、本地网页版，想翻就翻
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/divider.svg" width="100%" alt="">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/divider.svg" width="100%" alt="">
 </p>
 
 ## 它怎么运转
@@ -68,7 +68,7 @@ flowchart LR
 ```
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/divider.svg" width="100%" alt="">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/divider.svg" width="100%" alt="">
 </p>
 
 ## 把它放进你的 Agent 里
@@ -108,7 +108,7 @@ cp -r SelfAtlas my-self-atlas
 下次直接说「记一下我自己」；想回顾就说「接着上次的」。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/divider.svg" width="100%" alt="">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/divider.svg" width="100%" alt="">
 </p>
 
 ## 网页版：看 + 记
@@ -122,12 +122,12 @@ python scripts/serve_web.py --open
 浏览器打开 `http://127.0.0.1:8765`。只用 Python 标准库，不联网，数据不出本机。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/web-diary.png" alt="SelfAtlas 网页版 · 日记页（演示数据）" width="100%">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/web-diary.png" alt="SelfAtlas 网页版 · 日记页（演示数据）" width="100%">
 </p>
 <p align="center"><sub>📖 日记页：原话按时间排好，一眼看到今天记了什么（演示数据）</sub></p>
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/web-map.png" alt="SelfAtlas 网页版 · 认知地图（演示数据）" width="100%">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/web-map.png" alt="SelfAtlas 网页版 · 认知地图（演示数据）" width="100%">
 </p>
 <p align="center"><sub>🗺️ 认知地图：点一个节点，打开对应档案（演示数据）</sub></p>
 
@@ -143,7 +143,7 @@ python scripts/serve_web.py --open
 > 网页只负责「把原话落进日记」。想分析 / 分发模块，回到对话里说「接着上次的」或「帮我整理今天记的」——`SKILL.md` 里的「启动检查」会自动找出待整理的原话。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/divider.svg" width="100%" alt="">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/divider.svg" width="100%" alt="">
 </p>
 
 <details>
@@ -192,7 +192,7 @@ SelfAtlas/
 </details>
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/divider.svg" width="100%" alt="">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/divider.svg" width="100%" alt="">
 </p>
 
 ## 写在最后
@@ -203,5 +203,5 @@ SelfAtlas/
 - 今天不用把一生都想明白。说一句真话就够了，剩下的交给时间，和这张地图。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@a843f5d/assets/back-cover.png" alt="SelfAtlas · 封底" width="100%">
+  <img src="https://cdn.jsdelivr.net/gh/misterzeke/SelfAtlas@144ecb5/assets/back-cover.png" alt="SelfAtlas · 封底" width="100%">
 </p>
